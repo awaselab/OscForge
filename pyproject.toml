@@ -1,0 +1,25 @@
+[project]
+name = "oscforge"
+version = "0.1.0"
+description = "Development tooling for the OscForge embedded library."
+readme = "README.md"
+authors = [
+    { name = "yamachu", email = "yamachu.dev@gmail.com" }
+]
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = [
+    "cobs>=1.2.2",
+    "grpcio-tools>=1.83.0",
+    "nanopb>=0.4.9.1",
+    "platformio>=6.1.18",
+    "pyserial>=3.5",
+]
+
+[tool.uv]
+package = false
+
+[build-system]
+requires = ["uv_build>=0.12.0,<0.13.0"]
+build-backend = "uv_build"

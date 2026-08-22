@@ -1,0 +1,32 @@
+{
+  "name": "OscForge",
+  "version": "0.1.0",
+  "description": "ESP32 framework for OSC transport and USB-backed protocol handshakes.",
+  "keywords": [
+    "esp32",
+    "osc",
+    "protobuf",
+    "cobs",
+    "usb"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/awaselab/OscForge"
+  },
+  "authors": [
+    {
+      "name": "OscForge Contributors"
+    }
+  ],
+  "license": "MIT",
+  "headers": "OscForge.h",
+  "dependencies": [
+    {
+      "owner": "nanopb",
+      "name": "Nanopb",
+      "version": "^0.4.8"
+    }
+  ],
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

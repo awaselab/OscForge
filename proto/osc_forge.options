@@ -1,0 +1,17 @@
+oscforge.OscParam.key max_size:32
+oscforge.OscParam.val_str max_size:64
+
+oscforge.OscBundle.address max_size:64
+oscforge.OscBundle.params max_count:8
+
+oscforge.DeviceConfig.device_name max_size:32
+oscforge.DeviceConfig.osc_target_host max_size:64
+
+oscforge.WifiConfig.ssid max_size:32
+oscforge.WifiConfig.password max_size:64
+oscforge.WifiConfig.static_ip max_size:32
+oscforge.WifiConfig.subnet_mask max_size:32
+oscforge.WifiConfig.gateway max_size:32
+
+oscforge.ConfigGetResponse.message max_size:96
+oscforge.ConfigSetResponse.message max_size:96

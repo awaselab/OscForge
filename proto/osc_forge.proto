@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package oscforge;
+
+enum OscType {
+  TYPE_INT32 = 0;
+  TYPE_FLOAT = 1;
+  TYPE_STRING = 2;
+  TYPE_BOOLEAN = 3;
+}
+
+message OscParam {
+  string key = 1;
+  oneof value {
+    int32 val_int = 2;
+    float val_float = 3;
+    string val_str = 4;
+    bool val_bool = 5;
+  }
+}
+
+message OscBundle {
+  string address = 1;
+  repeated OscParam params = 2;
+}
+
+message SyncRequest {
+  uint32 client_version = 1;
+  bool request_usb_mode = 2;
+}
+
+message SyncResponse {
+  enum OperationMode {
+    MODE_STANDALONE = 0;
+    MODE_USB_DIRECT = 1;
+    MODE_HYBRID = 2;
+  }
+
+  bool synced = 1;
+  OperationMode mode = 2;
+  uint32 firmware_ver = 3;
+}
+
+message Ping {
+  uint32 timestamp = 1;
+}
+
+message Pong {
+  uint32 timestamp = 1;
+}
+
+enum TransportMode {
+  TRANSPORT_OSCQUERY = 0;
+  TRANSPORT_DIRECT_UDP = 1;
+}
+
+message DeviceConfig {
+  string device_name = 1;
+  TransportMode transport_mode = 2;
+  string osc_target_host = 3;
+  uint32 osc_target_port = 4;
+}
+
+message WifiConfig {
+  string ssid = 1;
+  string password = 2;
+  bool use_dhcp = 3;
+  string static_ip = 4;
+  string subnet_mask = 5;
+  string gateway = 6;
+}
+
+message ConfigGetRequest {
+  bool include_sensitive = 1;
+}
+
+message ConfigGetResponse {
+  bool ok = 1;
+  DeviceConfig device = 2;
+  WifiConfig wifi = 3;
+  string message = 4;
+}
+
+message ConfigSetRequest {
+  DeviceConfig device = 1;
+  WifiConfig wifi = 2;
+  bool persist = 3;
+}
+
+message ConfigSetResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+message OscForgePacket {
+  uint32 sequence = 1;
+
+  oneof payload {
+    OscBundle osc_bundle = 2;
+    SyncRequest sync_req = 3;
+    SyncResponse sync_resp = 4;
+    Ping ping = 5;
+    Pong pong = 6;
+    ConfigGetRequest config_get_req = 7;
+    ConfigGetResponse config_get_resp = 8;
+    ConfigSetRequest config_set_req = 9;
+    ConfigSetResponse config_set_resp = 10;
+  }
+}
