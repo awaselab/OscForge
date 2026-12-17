@@ -60,6 +60,7 @@ message DeviceConfig {
   string osc_target_host = 3;
   uint32 osc_target_port = 4;
   uint32 osc_local_port = 5;
+  string osc_query_service_name = 6;
 }
 
 message WifiConfig {

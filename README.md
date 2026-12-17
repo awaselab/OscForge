@@ -118,8 +118,52 @@ Binding fields: `pin` (GPIO number), `mode` (`digital_in` / `digital_out` /
 Up to 16 bindings are supported. Sending an empty `bindings` array clears them.
 
 `transport_mode`:
-- `direct_udp`: uses `osc_target_host` / `osc_target_port`
-- `oscquery`: uses runtime OSCQuery discovery (no persisted OSCQuery endpoint)
+- `oscquery`: discovers `_oscjson._tcp` services using mDNS, reads each
+  candidate's OSCQuery `HOST_INFO`, then sends OSC directly over UDP. The ESP32
+  does not need a PC relay.
+  - Omit `osc_query_service_name` or set it to `""` to keep the default behavior:
+    use the first compatible discovered service.
+  - Set `osc_query_service_name` to an exact mDNS service instance name to
+    select only that target. The name is case-sensitive. If it is absent or
+    does not advertise compatible UDP `HOST_INFO`, OscForge sends no network
+    OSC; it does not select another service or fall back to Direct UDP.
+- `direct_udp`: unchanged; sends to the configured `osc_target_host` /
+  `osc_target_port`. The OSCQuery name filter is ignored in this mode.
+
+Example `device` settings for OSCQuery discovery without a name filter:
+
+```json
+{
+  "device": {
+    "transport_mode": "oscquery",
+    "osc_query_service_name": ""
+  }
+}
+```
+
+To select one discovered OSCQuery target, use its exact mDNS instance name
+(for example, `VRChat`):
+
+```json
+{
+  "device": {
+    "transport_mode": "oscquery",
+    "osc_query_service_name": "VRChat"
+  }
+}
+```
+
+For a fixed UDP endpoint, keep using Direct UDP; it does not use mDNS:
+
+```json
+{
+  "device": {
+    "transport_mode": "direct_udp",
+    "osc_target_host": "192.168.10.20",
+    "osc_target_port": 9000
+  }
+}
+```
 
 Example `config.json`:
 
@@ -130,7 +174,8 @@ Example `config.json`:
     "transport_mode": "direct_udp",
     "osc_target_host": "192.168.10.20",
     "osc_target_port": 9000,
-    "osc_local_port": 8000
+    "osc_local_port": 8000,
+    "osc_query_service_name": ""
   },
   "wifi": {
     "ssid": "my-wifi",

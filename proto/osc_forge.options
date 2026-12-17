@@ -6,6 +6,7 @@ oscforge.OscBundle.params max_count:8
 
 oscforge.DeviceConfig.device_name max_size:32
 oscforge.DeviceConfig.osc_target_host max_size:64
+oscforge.DeviceConfig.osc_query_service_name max_size:64
 
 oscforge.WifiConfig.ssid max_size:32
 oscforge.WifiConfig.password max_size:64

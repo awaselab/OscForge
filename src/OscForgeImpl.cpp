@@ -6,10 +6,12 @@
 #include <HTTPClient.h>
 #include <LittleFS.h>
 #include <WiFi.h>
+#include <mdns.h>
 #include <pb_decode.h>
 #include <pb_encode.h>
 
 #include "COBS.h"
+#include "OscQuerySelect.h"
 
 namespace {
 
@@ -22,6 +24,13 @@ uint8_t gEncodedFrame[kEncodedBufferSize];
 uint8_t gOutgoingFrame[kDecodedBufferSize];
 oscforge_OscForgePacket gIncomingPacket;
 constexpr size_t kMaxOscPacketSize = 1024U;
+constexpr size_t kMaxServiceNameBytes = 63U;
+constexpr char kServiceNameKey[] = "osc_query_service_name=";
+
+bool isValidServiceName(const String& name) {
+  return name.length() <= kMaxServiceNameBytes && name.indexOf('\0') < 0 &&
+         name.indexOf('\r') < 0 && name.indexOf('\n') < 0;
+}
 
 String trimTrailingNewline(String value) {
   value.trim();
@@ -407,7 +416,16 @@ bool OscForgeImpl::loadConfig() {
 
   OscForge::NetworkConfig loaded;
   while (file.available()) {
-    String line = trimTrailingNewline(file.readStringUntil('\n'));
+    String rawLine = file.readStringUntil('\n');
+    if (rawLine.startsWith(kServiceNameKey)) {
+      if (rawLine.endsWith("\r")) {
+        rawLine.remove(rawLine.length() - 1U);
+      }
+      loaded.oscQueryServiceName = rawLine.substring(sizeof(kServiceNameKey) - 1U);
+      continue;
+    }
+
+    String line = trimTrailingNewline(rawLine);
     const int separatorIndex = line.indexOf('=');
     if (separatorIndex <= 0) {
       continue;
@@ -459,7 +477,7 @@ bool OscForgeImpl::loadConfig() {
 }
 
 bool OscForgeImpl::saveConfig() {
-  if (!ensureFilesystemMounted()) {
+  if (!isValidServiceName(config_.oscQueryServiceName) || !ensureFilesystemMounted()) {
     return false;
   }
 
@@ -480,6 +498,7 @@ bool OscForgeImpl::saveConfig() {
   file.printf("remote_host=%s\n", config_.remoteHost.c_str());
   file.printf("remote_port=%u\n", static_cast<unsigned>(config_.remotePort));
   file.printf("local_port=%u\n", static_cast<unsigned>(config_.localPort));
+  file.printf("%s%s\n", kServiceNameKey, config_.oscQueryServiceName.c_str());
   file.close();
   return true;
 }
@@ -625,7 +644,8 @@ bool OscForgeImpl::handleConfigSetRequest(const oscforge_ConfigSetRequest& reque
   bool valid = true;
   if (request.has_device) {
     valid = request.device.osc_target_port <= 65535U &&
-            request.device.osc_local_port <= 65535U;
+            request.device.osc_local_port <= 65535U &&
+            isValidServiceName(String(request.device.osc_query_service_name));
   }
   if (valid && request.has_wifi && strlen(request.wifi.ssid) > 0U &&
       !request.wifi.use_dhcp) {
@@ -674,6 +694,7 @@ void OscForgeImpl::fillDeviceConfig(oscforge_DeviceConfig* output) const {
   copyToProtoString(output->osc_target_host, config_.remoteHost);
   output->osc_target_port = config_.remotePort;
   output->osc_local_port = config_.localPort;
+  copyToProtoString(output->osc_query_service_name, config_.oscQueryServiceName);
 }
 
 void OscForgeImpl::fillWifiConfig(oscforge_WifiConfig* output, bool includeSensitive) const {
@@ -704,6 +725,7 @@ void OscForgeImpl::applyDeviceConfig(const oscforge_DeviceConfig& input) {
       input.osc_local_port > 0U && input.osc_local_port <= 65535U
           ? static_cast<uint16_t>(input.osc_local_port)
           : 8000U;
+  config_.oscQueryServiceName = String(input.osc_query_service_name);
 }
 
 void OscForgeImpl::applyWifiConfig(const oscforge_WifiConfig& input) {
@@ -925,50 +947,84 @@ bool OscForgeImpl::startOscServices() {
 
 bool OscForgeImpl::discoverOscQueryTarget() {
   lastDiscoveryMs_ = millis();
+  // Never reuse a previous result when a service disappears or the filter changes.
   discoveredTargetIp_ = IPAddress();
   discoveredTargetPort_ = 0U;
 
-  const int serviceCount = MDNS.queryService("oscjson", "tcp");
-  for (int index = 0; index < serviceCount; ++index) {
-    const IPAddress serviceIp = MDNS.IP(index);
-    if (serviceIp == WiFi.localIP()) {
-      continue;
+  // ESPmDNS's Arduino wrapper does not expose instance names; use ESP-IDF mDNS directly.
+  mdns_result_t* results = nullptr;
+  const esp_err_t queryResult = mdns_query_ptr("_oscjson", "_tcp", 3000U, 20U, &results);
+  if (queryResult != ESP_OK || results == nullptr) {
+    if (results != nullptr) {
+      mdns_query_results_free(results);
     }
-
-    HTTPClient http;
-    http.setConnectTimeout(1500);
-    http.setTimeout(1500);
-    const String url =
-        String("http://") + serviceIp.toString() + ":" + MDNS.port(index) + "/?HOST_INFO";
-    if (!http.begin(url)) {
-      continue;
-    }
-
-    const int responseCode = http.GET();
-    const String response = responseCode == HTTP_CODE_OK ? http.getString() : String();
-    http.end();
-    const String transport = jsonString(response, "OSC_TRANSPORT");
-    if (responseCode != HTTP_CODE_OK ||
-        (!transport.isEmpty() && !jsonStringEquals(response, "OSC_TRANSPORT", "UDP"))) {
-      continue;
-    }
-
-    uint16_t oscPort = jsonUint16(response, "OSC_PORT");
-    if (oscPort == 0U) {
-      oscPort = MDNS.port(index);
-    }
-
-    IPAddress oscIp = serviceIp;
-    const String advertisedIp = jsonString(response, "OSC_IP");
-    if (!advertisedIp.isEmpty() && !oscIp.fromString(advertisedIp)) {
-      continue;
-    }
-
-    discoveredTargetIp_ = oscIp;
-    discoveredTargetPort_ = oscPort;
-    return true;
+    return false;
   }
-  return false;
+
+  std::vector<const mdns_result_t*> services;
+  for (const mdns_result_t* result = results; result != nullptr; result = result->next) {
+    services.push_back(result);
+  }
+
+  IPAddress selectedIp;
+  uint16_t selectedPort = 0U;
+  const int selected = oscforge::selectOscQueryService(
+      config_.oscQueryServiceName.c_str(), services.size(),
+      [&services](size_t index) { return services[index]->instance_name; },
+      [&](size_t index) {
+        const mdns_result_t* service = services[index];
+        IPAddress serviceIp;
+        for (const mdns_ip_addr_t* addr = service->addr; addr != nullptr; addr = addr->next) {
+          if (addr->addr.type == MDNS_IP_PROTOCOL_V4) {
+            serviceIp = IPAddress(addr->addr.u_addr.ip4.addr);
+            break;
+          }
+        }
+        if (serviceIp == IPAddress() || serviceIp == WiFi.localIP() || service->port == 0U) {
+          return false;
+        }
+
+        HTTPClient http;
+        http.setConnectTimeout(1500);
+        http.setTimeout(1500);
+        const String url =
+            String("http://") + serviceIp.toString() + ":" + service->port + "/?HOST_INFO";
+        if (!http.begin(url)) {
+          return false;
+        }
+
+        const int responseCode = http.GET();
+        const String response = responseCode == HTTP_CODE_OK ? http.getString() : String();
+        http.end();
+        const String transport = jsonString(response, "OSC_TRANSPORT");
+        if (responseCode != HTTP_CODE_OK ||
+            (!transport.isEmpty() && !jsonStringEquals(response, "OSC_TRANSPORT", "UDP"))) {
+          return false;
+        }
+
+        uint16_t oscPort = jsonUint16(response, "OSC_PORT");
+        if (oscPort == 0U) {
+          oscPort = service->port;
+        }
+
+        IPAddress oscIp = serviceIp;
+        const String advertisedIp = jsonString(response, "OSC_IP");
+        if (!advertisedIp.isEmpty() && !oscIp.fromString(advertisedIp)) {
+          return false;
+        }
+
+        selectedIp = oscIp;
+        selectedPort = oscPort;
+        return true;
+      });
+  mdns_query_results_free(results);
+
+  if (selected < 0) {
+    return false;
+  }
+  discoveredTargetIp_ = selectedIp;
+  discoveredTargetPort_ = selectedPort;
+  return true;
 }
 
 bool OscForgeImpl::emitOscPacket(const uint8_t* packet, size_t packetLength) {

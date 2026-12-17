@@ -148,8 +148,10 @@ def send_config_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None
     mode = _require_string(device, "transport_mode")
     if mode == "direct_udp":
         request.config_set_req.device.transport_mode = proto.TRANSPORT_DIRECT_UDP
-    else:
+    elif mode == "oscquery":
         request.config_set_req.device.transport_mode = proto.TRANSPORT_OSCQUERY
+    else:
+        raise ValueError("`transport_mode` must be `oscquery` or `direct_udp`.")
     request.config_set_req.device.osc_target_host = _require_string(device, "osc_target_host")
     request.config_set_req.device.osc_target_port = _require_port(
         device, "osc_target_port", 9000
@@ -157,6 +159,7 @@ def send_config_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None
     request.config_set_req.device.osc_local_port = _require_port(
         device, "osc_local_port", 8000
     )
+    request.config_set_req.device.osc_query_service_name = _require_service_name(device)
 
     request.config_set_req.wifi.ssid = _require_string(wifi, "ssid")
     request.config_set_req.wifi.password = _require_string(wifi, "password")
@@ -199,6 +202,13 @@ def _require_utf8_limit(data: dict, key: str, max_bytes: int) -> str:
     value = _require_string(data, key)
     if len(value.encode("utf-8")) > max_bytes:
         raise ValueError(f"`{key}` must be at most {max_bytes} UTF-8 bytes.")
+    return value
+
+
+def _require_service_name(data: dict) -> str:
+    value = _require_utf8_limit(data, "osc_query_service_name", 63)
+    if any(character in value for character in ("\0", "\r", "\n")):
+        raise ValueError("`osc_query_service_name` cannot contain NUL or line breaks.")
     return value
 
 

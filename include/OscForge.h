@@ -24,6 +24,9 @@ class OscForge {
     String remoteHost;
     uint16_t remotePort = 9000U;
     uint16_t localPort = 8000U;
+    // OscQuery mode only: exact mDNS `_oscjson._tcp` instance name to target.
+    // Empty selects the first compatible service.
+    String oscQueryServiceName;
   };
 
   enum class OperationMode : uint8_t {
