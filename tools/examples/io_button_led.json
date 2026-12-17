@@ -1,0 +1,20 @@
+{
+  "bindings": [
+    {
+      "pin": 3,
+      "mode": "digital_in",
+      "pull": "up",
+      "inverted": true,
+      "debounce_ms": 20,
+      "interval_ms": 0,
+      "osc_path": "/avatar/parameters/Button",
+      "description": "Push button on D1"
+    },
+    {
+      "pin": 4,
+      "mode": "digital_out",
+      "osc_path": "/avatar/parameters/Lamp",
+      "description": "LED on D2"
+    }
+  ]
+}

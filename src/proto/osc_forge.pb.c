@@ -42,7 +42,38 @@ PB_BIND(oscforge_ConfigSetRequest, oscforge_ConfigSetRequest, 2)
 PB_BIND(oscforge_ConfigSetResponse, oscforge_ConfigSetResponse, AUTO)
 
 
+PB_BIND(oscforge_IoBinding, oscforge_IoBinding, AUTO)
+
+
+PB_BIND(oscforge_IoConfig, oscforge_IoConfig, 2)
+
+
+PB_BIND(oscforge_IoConfigGetRequest, oscforge_IoConfigGetRequest, AUTO)
+
+
+PB_BIND(oscforge_IoConfigGetResponse, oscforge_IoConfigGetResponse, 2)
+
+
+PB_BIND(oscforge_IoConfigSetRequest, oscforge_IoConfigSetRequest, 2)
+
+
+PB_BIND(oscforge_IoConfigSetResponse, oscforge_IoConfigSetResponse, AUTO)
+
+
+PB_BIND(oscforge_PinInfo, oscforge_PinInfo, AUTO)
+
+
+PB_BIND(oscforge_BoardInfoRequest, oscforge_BoardInfoRequest, AUTO)
+
+
+PB_BIND(oscforge_BoardInfoResponse, oscforge_BoardInfoResponse, 2)
+
+
 PB_BIND(oscforge_OscForgePacket, oscforge_OscForgePacket, 2)
+
+
+
+
 
 
 

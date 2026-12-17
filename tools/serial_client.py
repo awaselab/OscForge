@@ -172,6 +172,132 @@ def send_config_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None
     print_packet("config_set_resp", response)
 
 
+IO_MODES = {
+    "disabled": "IO_MODE_DISABLED",
+    "digital_in": "IO_MODE_DIGITAL_INPUT",
+    "digital_out": "IO_MODE_DIGITAL_OUTPUT",
+}
+IO_PULLS = {"none": "IO_PULL_NONE", "up": "IO_PULL_UP", "down": "IO_PULL_DOWN"}
+
+
+def _require_choice(data: dict, key: str, choices: dict, default: str) -> str:
+    value = data.get(key, default)
+    if value not in choices:
+        raise ValueError(f"`{key}` must be one of: {', '.join(choices)}.")
+    return choices[value]
+
+
+def _require_timing(data: dict, key: str, default: int) -> int:
+    value = _require_int(data, key, default)
+    if not 0 <= value <= 60000:
+        raise ValueError(f"`{key}` must be between 0 and 60000.")
+    return value
+
+
+def _require_utf8_limit(data: dict, key: str, max_bytes: int) -> str:
+    # Mirrors the Nanopb max_size options; oversized frames are dropped by the device.
+    value = _require_string(data, key)
+    if len(value.encode("utf-8")) > max_bytes:
+        raise ValueError(f"`{key}` must be at most {max_bytes} UTF-8 bytes.")
+    return value
+
+
+def expect_response(ser: serial.Serial, proto, field: str):
+    response = read_packet(ser, proto)
+    # The device may stream OSC values in USB mode; skip them while waiting.
+    while response.HasField("osc_bundle"):
+        response = read_packet(ser, proto)
+    if not response.HasField(field):
+        raise DecodeError(f"Expected {field}, got {response.WhichOneof('payload')}")
+    print_packet(field, response)
+    return response
+
+
+def send_board_info(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
+    request = proto.OscForgePacket()
+    request.sequence = 20
+    request.board_info_req.SetInParent()
+    ser.write(encode_packet(request))
+    expect_response(ser, proto, "board_info_resp")
+
+
+def send_io_get(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
+    request = proto.OscForgePacket()
+    request.sequence = 21
+    request.io_config_get_req.SetInParent()
+    ser.write(encode_packet(request))
+    expect_response(ser, proto, "io_config_get_resp")
+
+
+def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
+    payload = load_config_json(args.io_json)
+    bindings = payload.get("bindings", [])
+    if not isinstance(bindings, list):
+        raise ValueError("`bindings` must be an array.")
+
+    request = proto.OscForgePacket()
+    request.sequence = 22
+    request.io_config_set_req.persist = not args.no_persist
+    config = request.io_config_set_req.config
+    config.schema_version = 1
+    for index, item in enumerate(bindings):
+        if not isinstance(item, dict):
+            raise ValueError(f"bindings[{index}] must be an object.")
+        binding = config.bindings.add()
+        binding.pin = _require_int(item, "pin", -1)
+        if binding.pin < 0:
+            raise ValueError(f"bindings[{index}].pin is required.")
+        binding.mode = getattr(proto, _require_choice(item, "mode", IO_MODES, "digital_in"))
+        binding.pull = getattr(proto, _require_choice(item, "pull", IO_PULLS, "none"))
+        binding.inverted = _require_bool(item, "inverted", False)
+        binding.debounce_ms = _require_timing(item, "debounce_ms", 20)
+        binding.interval_ms = _require_timing(item, "interval_ms", 0)
+        binding.osc_path = _require_utf8_limit(item, "osc_path", 47)
+        binding.description = _require_utf8_limit(item, "description", 31)
+
+    ser.write(encode_packet(request))
+    response = expect_response(ser, proto, "io_config_set_resp")
+    if not response.io_config_set_resp.ok:
+        raise ValueError(response.io_config_set_resp.message)
+
+
+def run_monitor(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
+    request = proto.OscForgePacket()
+    request.sequence = 1
+    request.sync_req.client_version = 1
+    request.sync_req.request_usb_mode = True
+    ser.write(encode_packet(request))
+    expect_response(ser, proto, "sync_resp")
+
+    # The device falls back to standalone mode without a ping every few seconds.
+    last_ping = time.monotonic()
+    sequence = 2
+    print("monitoring OSC values (Ctrl+C to stop)")
+    try:
+        while True:
+            if time.monotonic() - last_ping >= 1.0:
+                ping = proto.OscForgePacket()
+                ping.sequence = sequence
+                sequence += 1
+                ping.ping.timestamp = int(time.time() * 1000) & 0xFFFFFFFF
+                ser.write(encode_packet(ping))
+                last_ping = time.monotonic()
+            try:
+                packet = read_packet(ser, proto)
+            except (TimeoutError, DecodeError, cobs.DecodeError):
+                continue
+            if packet.HasField("osc_bundle"):
+                bundle = packet.osc_bundle
+                values = [
+                    getattr(param, param.WhichOneof("value"))
+                    for param in bundle.params
+                    if param.WhichOneof("value")
+                ]
+                print(bundle.address, *values)
+    except KeyboardInterrupt:
+        pass
+
+
 def run_command(args: argparse.Namespace) -> int:
     proto = load_proto_module()
     with serial.Serial(args.port, args.baudrate, timeout=args.timeout) as ser:
@@ -181,6 +307,14 @@ def run_command(args: argparse.Namespace) -> int:
             send_config_get(ser, proto, args)
         elif args.command == "config-set":
             send_config_set(ser, proto, args)
+        elif args.command == "board-info":
+            send_board_info(ser, proto, args)
+        elif args.command == "io-get":
+            send_io_get(ser, proto, args)
+        elif args.command == "io-set":
+            send_io_set(ser, proto, args)
+        elif args.command == "monitor":
+            run_monitor(ser, proto, args)
         else:
             raise ValueError(f"Unsupported command: {args.command}")
     return 0
@@ -206,6 +340,15 @@ def build_parser() -> argparse.ArgumentParser:
     config_set = subparsers.add_parser("config-set", help="Apply configuration from JSON file.")
     config_set.add_argument("--config-json", type=Path, required=True)
     config_set.add_argument("--no-persist", action="store_true")
+
+    subparsers.add_parser("board-info", help="List GPIO pins usable on the device.")
+    subparsers.add_parser("io-get", help="Request current GPIO bindings.")
+
+    io_set = subparsers.add_parser("io-set", help="Apply GPIO bindings from JSON file.")
+    io_set.add_argument("--io-json", type=Path, required=True)
+    io_set.add_argument("--no-persist", action="store_true")
+
+    subparsers.add_parser("monitor", help="Switch to USB mode and print OSC values.")
 
     return parser
 

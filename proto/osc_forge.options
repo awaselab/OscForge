@@ -15,3 +15,13 @@ oscforge.WifiConfig.gateway max_size:32
 
 oscforge.ConfigGetResponse.message max_size:96
 oscforge.ConfigSetResponse.message max_size:96
+
+oscforge.IoBinding.osc_path max_size:48
+oscforge.IoBinding.description max_size:32
+oscforge.IoConfig.bindings max_count:16
+oscforge.IoConfigGetResponse.message max_size:96
+oscforge.IoConfigSetResponse.message max_size:96
+
+oscforge.PinInfo.label max_size:8
+oscforge.BoardInfoResponse.board max_size:32
+oscforge.BoardInfoResponse.pins max_count:48

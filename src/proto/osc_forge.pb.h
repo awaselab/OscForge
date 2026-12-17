@@ -22,6 +22,18 @@ typedef enum _oscforge_TransportMode {
     oscforge_TransportMode_TRANSPORT_DIRECT_UDP = 1
 } oscforge_TransportMode;
 
+typedef enum _oscforge_IoMode {
+    oscforge_IoMode_IO_MODE_DISABLED = 0,
+    oscforge_IoMode_IO_MODE_DIGITAL_INPUT = 1,
+    oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT = 2
+} oscforge_IoMode;
+
+typedef enum _oscforge_IoPull {
+    oscforge_IoPull_IO_PULL_NONE = 0,
+    oscforge_IoPull_IO_PULL_UP = 1,
+    oscforge_IoPull_IO_PULL_DOWN = 2
+} oscforge_IoPull;
+
 typedef enum _oscforge_SyncResponse_OperationMode {
     oscforge_SyncResponse_OperationMode_MODE_STANDALONE = 0,
     oscforge_SyncResponse_OperationMode_MODE_USB_DIRECT = 1,
@@ -108,6 +120,66 @@ typedef struct _oscforge_ConfigSetResponse {
     char message[96];
 } oscforge_ConfigSetResponse;
 
+typedef struct _oscforge_IoBinding {
+    uint32_t pin;
+    oscforge_IoMode mode;
+    oscforge_IoPull pull;
+    bool inverted;
+    uint32_t debounce_ms;
+    char osc_path[48];
+    uint32_t interval_ms;
+    char description[32];
+} oscforge_IoBinding;
+
+typedef struct _oscforge_IoConfig {
+    uint32_t schema_version;
+    pb_size_t bindings_count;
+    oscforge_IoBinding bindings[16];
+} oscforge_IoConfig;
+
+typedef struct _oscforge_IoConfigGetRequest {
+    char dummy_field;
+} oscforge_IoConfigGetRequest;
+
+typedef struct _oscforge_IoConfigGetResponse {
+    bool ok;
+    bool has_config;
+    oscforge_IoConfig config;
+    char message[96];
+} oscforge_IoConfigGetResponse;
+
+typedef struct _oscforge_IoConfigSetRequest {
+    bool has_config;
+    oscforge_IoConfig config;
+    bool persist;
+} oscforge_IoConfigSetRequest;
+
+typedef struct _oscforge_IoConfigSetResponse {
+    bool ok;
+    char message[96];
+} oscforge_IoConfigSetResponse;
+
+typedef struct _oscforge_PinInfo {
+    uint32_t gpio;
+    char label[8];
+    bool can_input;
+    bool can_output;
+    bool has_pull;
+    bool strapping;
+} oscforge_PinInfo;
+
+typedef struct _oscforge_BoardInfoRequest {
+    char dummy_field;
+} oscforge_BoardInfoRequest;
+
+typedef struct _oscforge_BoardInfoResponse {
+    char board[32];
+    uint32_t firmware_ver;
+    uint32_t max_bindings;
+    pb_size_t pins_count;
+    oscforge_PinInfo pins[48];
+} oscforge_BoardInfoResponse;
+
 typedef struct _oscforge_OscForgePacket {
     uint32_t sequence;
     pb_size_t which_payload;
@@ -121,6 +193,12 @@ typedef struct _oscforge_OscForgePacket {
         oscforge_ConfigGetResponse config_get_resp;
         oscforge_ConfigSetRequest config_set_req;
         oscforge_ConfigSetResponse config_set_resp;
+        oscforge_IoConfigGetRequest io_config_get_req;
+        oscforge_IoConfigGetResponse io_config_get_resp;
+        oscforge_IoConfigSetRequest io_config_set_req;
+        oscforge_IoConfigSetResponse io_config_set_resp;
+        oscforge_BoardInfoRequest board_info_req;
+        oscforge_BoardInfoResponse board_info_resp;
     } payload;
 } oscforge_OscForgePacket;
 
@@ -138,6 +216,14 @@ extern "C" {
 #define _oscforge_TransportMode_MAX oscforge_TransportMode_TRANSPORT_DIRECT_UDP
 #define _oscforge_TransportMode_ARRAYSIZE ((oscforge_TransportMode)(oscforge_TransportMode_TRANSPORT_DIRECT_UDP+1))
 
+#define _oscforge_IoMode_MIN oscforge_IoMode_IO_MODE_DISABLED
+#define _oscforge_IoMode_MAX oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT
+#define _oscforge_IoMode_ARRAYSIZE ((oscforge_IoMode)(oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT+1))
+
+#define _oscforge_IoPull_MIN oscforge_IoPull_IO_PULL_NONE
+#define _oscforge_IoPull_MAX oscforge_IoPull_IO_PULL_DOWN
+#define _oscforge_IoPull_ARRAYSIZE ((oscforge_IoPull)(oscforge_IoPull_IO_PULL_DOWN+1))
+
 #define _oscforge_SyncResponse_OperationMode_MIN oscforge_SyncResponse_OperationMode_MODE_STANDALONE
 #define _oscforge_SyncResponse_OperationMode_MAX oscforge_SyncResponse_OperationMode_MODE_HYBRID
 #define _oscforge_SyncResponse_OperationMode_ARRAYSIZE ((oscforge_SyncResponse_OperationMode)(oscforge_SyncResponse_OperationMode_MODE_HYBRID+1))
@@ -150,6 +236,17 @@ extern "C" {
 
 
 #define oscforge_DeviceConfig_transport_mode_ENUMTYPE oscforge_TransportMode
+
+
+
+
+
+
+#define oscforge_IoBinding_mode_ENUMTYPE oscforge_IoMode
+#define oscforge_IoBinding_pull_ENUMTYPE oscforge_IoPull
+
+
+
 
 
 
@@ -171,6 +268,15 @@ extern "C" {
 #define oscforge_ConfigGetResponse_init_default  {0, false, oscforge_DeviceConfig_init_default, false, oscforge_WifiConfig_init_default, ""}
 #define oscforge_ConfigSetRequest_init_default   {false, oscforge_DeviceConfig_init_default, false, oscforge_WifiConfig_init_default, 0}
 #define oscforge_ConfigSetResponse_init_default  {0, ""}
+#define oscforge_IoBinding_init_default          {0, _oscforge_IoMode_MIN, _oscforge_IoPull_MIN, 0, 0, "", 0, ""}
+#define oscforge_IoConfig_init_default           {0, 0, {oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default}}
+#define oscforge_IoConfigGetRequest_init_default {0}
+#define oscforge_IoConfigGetResponse_init_default {0, false, oscforge_IoConfig_init_default, ""}
+#define oscforge_IoConfigSetRequest_init_default {false, oscforge_IoConfig_init_default, 0}
+#define oscforge_IoConfigSetResponse_init_default {0, ""}
+#define oscforge_PinInfo_init_default            {0, "", 0, 0, 0, 0}
+#define oscforge_BoardInfoRequest_init_default   {0}
+#define oscforge_BoardInfoResponse_init_default  {"", 0, 0, 0, {oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default}}
 #define oscforge_OscForgePacket_init_default     {0, 0, {oscforge_OscBundle_init_default}}
 #define oscforge_OscParam_init_zero              {"", 0, {0}}
 #define oscforge_OscBundle_init_zero             {"", 0, {oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero}}
@@ -184,6 +290,15 @@ extern "C" {
 #define oscforge_ConfigGetResponse_init_zero     {0, false, oscforge_DeviceConfig_init_zero, false, oscforge_WifiConfig_init_zero, ""}
 #define oscforge_ConfigSetRequest_init_zero      {false, oscforge_DeviceConfig_init_zero, false, oscforge_WifiConfig_init_zero, 0}
 #define oscforge_ConfigSetResponse_init_zero     {0, ""}
+#define oscforge_IoBinding_init_zero             {0, _oscforge_IoMode_MIN, _oscforge_IoPull_MIN, 0, 0, "", 0, ""}
+#define oscforge_IoConfig_init_zero              {0, 0, {oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero}}
+#define oscforge_IoConfigGetRequest_init_zero    {0}
+#define oscforge_IoConfigGetResponse_init_zero   {0, false, oscforge_IoConfig_init_zero, ""}
+#define oscforge_IoConfigSetRequest_init_zero    {false, oscforge_IoConfig_init_zero, 0}
+#define oscforge_IoConfigSetResponse_init_zero   {0, ""}
+#define oscforge_PinInfo_init_zero               {0, "", 0, 0, 0, 0}
+#define oscforge_BoardInfoRequest_init_zero      {0}
+#define oscforge_BoardInfoResponse_init_zero     {"", 0, 0, 0, {oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero}}
 #define oscforge_OscForgePacket_init_zero        {0, 0, {oscforge_OscBundle_init_zero}}
 
 /* Field tags (for use in manual encoding/decoding) */
@@ -222,6 +337,33 @@ extern "C" {
 #define oscforge_ConfigSetRequest_persist_tag    3
 #define oscforge_ConfigSetResponse_ok_tag        1
 #define oscforge_ConfigSetResponse_message_tag   2
+#define oscforge_IoBinding_pin_tag               1
+#define oscforge_IoBinding_mode_tag              2
+#define oscforge_IoBinding_pull_tag              3
+#define oscforge_IoBinding_inverted_tag          4
+#define oscforge_IoBinding_debounce_ms_tag       5
+#define oscforge_IoBinding_osc_path_tag          6
+#define oscforge_IoBinding_interval_ms_tag       7
+#define oscforge_IoBinding_description_tag       8
+#define oscforge_IoConfig_schema_version_tag     1
+#define oscforge_IoConfig_bindings_tag           2
+#define oscforge_IoConfigGetResponse_ok_tag      1
+#define oscforge_IoConfigGetResponse_config_tag  2
+#define oscforge_IoConfigGetResponse_message_tag 3
+#define oscforge_IoConfigSetRequest_config_tag   1
+#define oscforge_IoConfigSetRequest_persist_tag  2
+#define oscforge_IoConfigSetResponse_ok_tag      1
+#define oscforge_IoConfigSetResponse_message_tag 2
+#define oscforge_PinInfo_gpio_tag                1
+#define oscforge_PinInfo_label_tag               2
+#define oscforge_PinInfo_can_input_tag           3
+#define oscforge_PinInfo_can_output_tag          4
+#define oscforge_PinInfo_has_pull_tag            5
+#define oscforge_PinInfo_strapping_tag           6
+#define oscforge_BoardInfoResponse_board_tag     1
+#define oscforge_BoardInfoResponse_firmware_ver_tag 2
+#define oscforge_BoardInfoResponse_max_bindings_tag 3
+#define oscforge_BoardInfoResponse_pins_tag      4
 #define oscforge_OscForgePacket_sequence_tag     1
 #define oscforge_OscForgePacket_osc_bundle_tag   2
 #define oscforge_OscForgePacket_sync_req_tag     3
@@ -232,6 +374,12 @@ extern "C" {
 #define oscforge_OscForgePacket_config_get_resp_tag 8
 #define oscforge_OscForgePacket_config_set_req_tag 9
 #define oscforge_OscForgePacket_config_set_resp_tag 10
+#define oscforge_OscForgePacket_io_config_get_req_tag 11
+#define oscforge_OscForgePacket_io_config_get_resp_tag 12
+#define oscforge_OscForgePacket_io_config_set_req_tag 13
+#define oscforge_OscForgePacket_io_config_set_resp_tag 14
+#define oscforge_OscForgePacket_board_info_req_tag 15
+#define oscforge_OscForgePacket_board_info_resp_tag 16
 
 /* Struct field encoding specification for nanopb */
 #define oscforge_OscParam_FIELDLIST(X, a) \
@@ -322,6 +470,75 @@ X(a, STATIC,   SINGULAR, STRING,   message,           2)
 #define oscforge_ConfigSetResponse_CALLBACK NULL
 #define oscforge_ConfigSetResponse_DEFAULT NULL
 
+#define oscforge_IoBinding_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   pin,               1) \
+X(a, STATIC,   SINGULAR, UENUM,    mode,              2) \
+X(a, STATIC,   SINGULAR, UENUM,    pull,              3) \
+X(a, STATIC,   SINGULAR, BOOL,     inverted,          4) \
+X(a, STATIC,   SINGULAR, UINT32,   debounce_ms,       5) \
+X(a, STATIC,   SINGULAR, STRING,   osc_path,          6) \
+X(a, STATIC,   SINGULAR, UINT32,   interval_ms,       7) \
+X(a, STATIC,   SINGULAR, STRING,   description,       8)
+#define oscforge_IoBinding_CALLBACK NULL
+#define oscforge_IoBinding_DEFAULT NULL
+
+#define oscforge_IoConfig_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   schema_version,    1) \
+X(a, STATIC,   REPEATED, MESSAGE,  bindings,          2)
+#define oscforge_IoConfig_CALLBACK NULL
+#define oscforge_IoConfig_DEFAULT NULL
+#define oscforge_IoConfig_bindings_MSGTYPE oscforge_IoBinding
+
+#define oscforge_IoConfigGetRequest_FIELDLIST(X, a) \
+
+#define oscforge_IoConfigGetRequest_CALLBACK NULL
+#define oscforge_IoConfigGetRequest_DEFAULT NULL
+
+#define oscforge_IoConfigGetResponse_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, BOOL,     ok,                1) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  config,            2) \
+X(a, STATIC,   SINGULAR, STRING,   message,           3)
+#define oscforge_IoConfigGetResponse_CALLBACK NULL
+#define oscforge_IoConfigGetResponse_DEFAULT NULL
+#define oscforge_IoConfigGetResponse_config_MSGTYPE oscforge_IoConfig
+
+#define oscforge_IoConfigSetRequest_FIELDLIST(X, a) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  config,            1) \
+X(a, STATIC,   SINGULAR, BOOL,     persist,           2)
+#define oscforge_IoConfigSetRequest_CALLBACK NULL
+#define oscforge_IoConfigSetRequest_DEFAULT NULL
+#define oscforge_IoConfigSetRequest_config_MSGTYPE oscforge_IoConfig
+
+#define oscforge_IoConfigSetResponse_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, BOOL,     ok,                1) \
+X(a, STATIC,   SINGULAR, STRING,   message,           2)
+#define oscforge_IoConfigSetResponse_CALLBACK NULL
+#define oscforge_IoConfigSetResponse_DEFAULT NULL
+
+#define oscforge_PinInfo_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   gpio,              1) \
+X(a, STATIC,   SINGULAR, STRING,   label,             2) \
+X(a, STATIC,   SINGULAR, BOOL,     can_input,         3) \
+X(a, STATIC,   SINGULAR, BOOL,     can_output,        4) \
+X(a, STATIC,   SINGULAR, BOOL,     has_pull,          5) \
+X(a, STATIC,   SINGULAR, BOOL,     strapping,         6)
+#define oscforge_PinInfo_CALLBACK NULL
+#define oscforge_PinInfo_DEFAULT NULL
+
+#define oscforge_BoardInfoRequest_FIELDLIST(X, a) \
+
+#define oscforge_BoardInfoRequest_CALLBACK NULL
+#define oscforge_BoardInfoRequest_DEFAULT NULL
+
+#define oscforge_BoardInfoResponse_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   board,             1) \
+X(a, STATIC,   SINGULAR, UINT32,   firmware_ver,      2) \
+X(a, STATIC,   SINGULAR, UINT32,   max_bindings,      3) \
+X(a, STATIC,   REPEATED, MESSAGE,  pins,              4)
+#define oscforge_BoardInfoResponse_CALLBACK NULL
+#define oscforge_BoardInfoResponse_DEFAULT NULL
+#define oscforge_BoardInfoResponse_pins_MSGTYPE oscforge_PinInfo
+
 #define oscforge_OscForgePacket_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   sequence,          1) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,osc_bundle,payload.osc_bundle),   2) \
@@ -332,7 +549,13 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (payload,pong,payload.pong),   6) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,config_get_req,payload.config_get_req),   7) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,config_get_resp,payload.config_get_resp),   8) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,config_set_req,payload.config_set_req),   9) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (payload,config_set_resp,payload.config_set_resp),  10)
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,config_set_resp,payload.config_set_resp),  10) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,io_config_get_req,payload.io_config_get_req),  11) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,io_config_get_resp,payload.io_config_get_resp),  12) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,io_config_set_req,payload.io_config_set_req),  13) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,io_config_set_resp,payload.io_config_set_resp),  14) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,board_info_req,payload.board_info_req),  15) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,board_info_resp,payload.board_info_resp),  16)
 #define oscforge_OscForgePacket_CALLBACK NULL
 #define oscforge_OscForgePacket_DEFAULT NULL
 #define oscforge_OscForgePacket_payload_osc_bundle_MSGTYPE oscforge_OscBundle
@@ -344,6 +567,12 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (payload,config_set_resp,payload.config_set_r
 #define oscforge_OscForgePacket_payload_config_get_resp_MSGTYPE oscforge_ConfigGetResponse
 #define oscforge_OscForgePacket_payload_config_set_req_MSGTYPE oscforge_ConfigSetRequest
 #define oscforge_OscForgePacket_payload_config_set_resp_MSGTYPE oscforge_ConfigSetResponse
+#define oscforge_OscForgePacket_payload_io_config_get_req_MSGTYPE oscforge_IoConfigGetRequest
+#define oscforge_OscForgePacket_payload_io_config_get_resp_MSGTYPE oscforge_IoConfigGetResponse
+#define oscforge_OscForgePacket_payload_io_config_set_req_MSGTYPE oscforge_IoConfigSetRequest
+#define oscforge_OscForgePacket_payload_io_config_set_resp_MSGTYPE oscforge_IoConfigSetResponse
+#define oscforge_OscForgePacket_payload_board_info_req_MSGTYPE oscforge_BoardInfoRequest
+#define oscforge_OscForgePacket_payload_board_info_resp_MSGTYPE oscforge_BoardInfoResponse
 
 extern const pb_msgdesc_t oscforge_OscParam_msg;
 extern const pb_msgdesc_t oscforge_OscBundle_msg;
@@ -357,6 +586,15 @@ extern const pb_msgdesc_t oscforge_ConfigGetRequest_msg;
 extern const pb_msgdesc_t oscforge_ConfigGetResponse_msg;
 extern const pb_msgdesc_t oscforge_ConfigSetRequest_msg;
 extern const pb_msgdesc_t oscforge_ConfigSetResponse_msg;
+extern const pb_msgdesc_t oscforge_IoBinding_msg;
+extern const pb_msgdesc_t oscforge_IoConfig_msg;
+extern const pb_msgdesc_t oscforge_IoConfigGetRequest_msg;
+extern const pb_msgdesc_t oscforge_IoConfigGetResponse_msg;
+extern const pb_msgdesc_t oscforge_IoConfigSetRequest_msg;
+extern const pb_msgdesc_t oscforge_IoConfigSetResponse_msg;
+extern const pb_msgdesc_t oscforge_PinInfo_msg;
+extern const pb_msgdesc_t oscforge_BoardInfoRequest_msg;
+extern const pb_msgdesc_t oscforge_BoardInfoResponse_msg;
 extern const pb_msgdesc_t oscforge_OscForgePacket_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
@@ -372,18 +610,36 @@ extern const pb_msgdesc_t oscforge_OscForgePacket_msg;
 #define oscforge_ConfigGetResponse_fields &oscforge_ConfigGetResponse_msg
 #define oscforge_ConfigSetRequest_fields &oscforge_ConfigSetRequest_msg
 #define oscforge_ConfigSetResponse_fields &oscforge_ConfigSetResponse_msg
+#define oscforge_IoBinding_fields &oscforge_IoBinding_msg
+#define oscforge_IoConfig_fields &oscforge_IoConfig_msg
+#define oscforge_IoConfigGetRequest_fields &oscforge_IoConfigGetRequest_msg
+#define oscforge_IoConfigGetResponse_fields &oscforge_IoConfigGetResponse_msg
+#define oscforge_IoConfigSetRequest_fields &oscforge_IoConfigSetRequest_msg
+#define oscforge_IoConfigSetResponse_fields &oscforge_IoConfigSetResponse_msg
+#define oscforge_PinInfo_fields &oscforge_PinInfo_msg
+#define oscforge_BoardInfoRequest_fields &oscforge_BoardInfoRequest_msg
+#define oscforge_BoardInfoResponse_fields &oscforge_BoardInfoResponse_msg
 #define oscforge_OscForgePacket_fields &oscforge_OscForgePacket_msg
 
 /* Maximum encoded size of messages (where known) */
 #define OSCFORGE_PROTO_OSC_FORGE_PB_H_MAX_SIZE   oscforge_OscForgePacket_size
+#define oscforge_BoardInfoRequest_size           0
+#define oscforge_BoardInfoResponse_size          1245
 #define oscforge_ConfigGetRequest_size           2
 #define oscforge_ConfigGetResponse_size          415
 #define oscforge_ConfigSetRequest_size           318
 #define oscforge_ConfigSetResponse_size          99
 #define oscforge_DeviceConfig_size               112
+#define oscforge_IoBinding_size                  106
+#define oscforge_IoConfigGetRequest_size         0
+#define oscforge_IoConfigGetResponse_size        1836
+#define oscforge_IoConfigSetRequest_size         1739
+#define oscforge_IoConfigSetResponse_size        99
+#define oscforge_IoConfig_size                   1734
 #define oscforge_OscBundle_size                  865
-#define oscforge_OscForgePacket_size             874
+#define oscforge_OscForgePacket_size             1845
 #define oscforge_OscParam_size                   98
+#define oscforge_PinInfo_size                    23
 #define oscforge_Ping_size                       6
 #define oscforge_Pong_size                       6
 #define oscforge_SyncRequest_size                8

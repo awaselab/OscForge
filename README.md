@@ -20,6 +20,24 @@ LittleFS, and USB Protobuf handling behind a small sketch-facing API.
 
 OSC bundles with multiple arguments are not supported yet.
 
+## Generic firmware (no code)
+
+`src/main.cpp` is a generic firmware: flash it once, then configure Wi-Fi, the
+OSC target, and GPIO bindings over USB without writing any code. GPIO bindings
+are stored in LittleFS and turned into OSC nodes automatically:
+
+- `digital_in`: reads a pin, debounces it, and sends an OSC bool on change
+  (and every `interval_ms` when it is non-zero). OSCQuery `ACCESS` is read-only.
+- `digital_out`: drives a pin from received OSC bools. OSCQuery `ACCESS` is
+  write-only.
+- `inverted` flips the logical value, e.g. for buttons wired to GND with a pull-up.
+
+The firmware rejects pins that would break USB serial, flash access, or the
+input/output capabilities of the chip. `board-info` lists usable pins, their
+board labels (e.g. `D1` on XIAO ESP32C3), and strapping pins that can affect
+booting. Paths registered by the sketch with `addNode()` cannot be reused by
+bindings, and a sketch cannot override a binding path.
+
 ## Sketch API
 
 ```cpp
@@ -77,6 +95,27 @@ Apply config from JSON:
 ```bash
 uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX config-set --config-json ./config.json
 ```
+
+List usable pins, then apply GPIO bindings
+([tools/examples/io_button_led.json](tools/examples/io_button_led.json)):
+
+```bash
+uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX board-info
+uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX io-set --io-json tools/examples/io_button_led.json
+uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX io-get
+```
+
+Watch values live over USB (keeps the device in USB/hybrid mode with pings):
+
+```bash
+uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX monitor
+```
+
+Binding fields: `pin` (GPIO number), `mode` (`digital_in` / `digital_out` /
+`disabled`), `pull` (`none` / `up` / `down`, inputs only), `inverted`,
+`debounce_ms` (default 20), `interval_ms` (default 0 = on change only),
+`osc_path` (max 47 UTF-8 bytes), and `description` (max 31 UTF-8 bytes).
+Up to 16 bindings are supported. Sending an empty `bindings` array clears them.
 
 `transport_mode`:
 - `direct_udp`: uses `osc_target_host` / `osc_target_port`

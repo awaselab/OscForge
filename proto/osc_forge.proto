@@ -93,6 +93,70 @@ message ConfigSetResponse {
   string message = 2;
 }
 
+enum IoMode {
+  IO_MODE_DISABLED = 0;
+  IO_MODE_DIGITAL_INPUT = 1;
+  IO_MODE_DIGITAL_OUTPUT = 2;
+}
+
+enum IoPull {
+  IO_PULL_NONE = 0;
+  IO_PULL_UP = 1;
+  IO_PULL_DOWN = 2;
+}
+
+message IoBinding {
+  uint32 pin = 1;
+  IoMode mode = 2;
+  IoPull pull = 3;
+  bool inverted = 4;
+  uint32 debounce_ms = 5;
+  string osc_path = 6;
+  uint32 interval_ms = 7;
+  string description = 8;
+}
+
+message IoConfig {
+  uint32 schema_version = 1;
+  repeated IoBinding bindings = 2;
+}
+
+message IoConfigGetRequest {}
+
+message IoConfigGetResponse {
+  bool ok = 1;
+  IoConfig config = 2;
+  string message = 3;
+}
+
+message IoConfigSetRequest {
+  IoConfig config = 1;
+  bool persist = 2;
+}
+
+message IoConfigSetResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+message PinInfo {
+  uint32 gpio = 1;
+  string label = 2;
+  bool can_input = 3;
+  bool can_output = 4;
+  bool has_pull = 5;
+  bool strapping = 6;
+}
+
+message BoardInfoRequest {}
+
+message BoardInfoResponse {
+  string board = 1;
+  uint32 firmware_ver = 2;
+  uint32 max_bindings = 3;
+  repeated PinInfo pins = 4;
+}
+
 message OscForgePacket {
   uint32 sequence = 1;
 
@@ -106,5 +170,11 @@ message OscForgePacket {
     ConfigGetResponse config_get_resp = 8;
     ConfigSetRequest config_set_req = 9;
     ConfigSetResponse config_set_resp = 10;
+    IoConfigGetRequest io_config_get_req = 11;
+    IoConfigGetResponse io_config_get_resp = 12;
+    IoConfigSetRequest io_config_set_req = 13;
+    IoConfigSetResponse io_config_set_resp = 14;
+    BoardInfoRequest board_info_req = 15;
+    BoardInfoResponse board_info_resp = 16;
   }
 }

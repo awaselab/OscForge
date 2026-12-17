@@ -24,6 +24,15 @@ class OscForgeImpl {
    String path;
    OscForge::OscType type = OscForge::OscType::Float;
    String description;
+   bool managed = false;
+   uint8_t access = 3U;
+ };
+
+ struct IoRuntime {
+   bool rawLevel = false;
+   bool stableLevel = false;
+   uint32_t lastChangeMs = 0U;
+   uint32_t lastSentMs = 0U;
  };
 
  OscForgeImpl();
@@ -61,6 +70,17 @@ class OscForgeImpl {
  bool handlePong(const oscforge_Pong& pong);
  bool handleConfigGetRequest(const oscforge_ConfigGetRequest& request);
  bool handleConfigSetRequest(const oscforge_ConfigSetRequest& request);
+ bool handleIoConfigGetRequest();
+ bool handleIoConfigSetRequest(const oscforge_IoConfigSetRequest& request);
+ bool handleBoardInfoRequest();
+ bool validateIoConfig(const oscforge_IoConfig& config, String* error) const;
+ void applyIoConfig(const oscforge_IoConfig& config);
+ void releaseIoPins();
+ bool loadIoConfig();
+ bool saveIoConfig();
+ void updateIo();
+ bool applyIoOutput(const char* oscPath, bool value);
+ bool dispatchBool(const char* oscPath, bool value);
  bool sendPacketMessage(const oscforge_OscForgePacket& packet);
  bool sendUsbValue(const char* oscPath, int32_t value);
  bool sendUsbValue(const char* oscPath, float value);
@@ -92,6 +112,8 @@ class OscForgeImpl {
  std::unique_ptr<WiFiServer> oscQueryServer_;
  std::vector<uint8_t> receiveBuffer_;
  std::vector<OscNode> nodes_;
+ oscforge_IoConfig ioConfig_ = oscforge_IoConfig_init_default;
+ std::vector<IoRuntime> ioRuntime_;
  OscForge::NetworkConfig config_;
  OscForge::OscIntCallback intReceiveCallback_ = nullptr;
  OscForge::OscFloatCallback floatReceiveCallback_ = nullptr;
@@ -117,4 +139,7 @@ class OscForgeImpl {
  static constexpr uint32_t kDiscoveryRetryMs = 30000U;
  static constexpr uint16_t kOscQueryHttpPort = 80U;
  static constexpr const char* kConfigPath = "/oscforge.cfg";
+ static constexpr const char* kIoConfigPath = "/oscforge_io.pb";
+ static constexpr uint32_t kIoSchemaVersion = 1U;
+ static constexpr uint32_t kIoMaxTimingMs = 60000U;
 };

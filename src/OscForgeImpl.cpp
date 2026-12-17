@@ -13,8 +13,14 @@
 
 namespace {
 
-constexpr size_t kEncodedBufferSize = 1024U;
-constexpr size_t kDecodedBufferSize = 1024U;
+constexpr size_t kDecodedBufferSize = 2048U;
+constexpr size_t kEncodedBufferSize = kDecodedBufferSize + kDecodedBufferSize / 254U + 2U;
+
+// Frame scratch buffers are static to keep large protobuf frames off the loop task stack.
+uint8_t gDecodedFrame[kDecodedBufferSize];
+uint8_t gEncodedFrame[kEncodedBufferSize];
+uint8_t gOutgoingFrame[kDecodedBufferSize];
+oscforge_OscForgePacket gIncomingPacket;
 constexpr size_t kMaxOscPacketSize = 1024U;
 
 String trimTrailingNewline(String value) {
@@ -213,6 +219,7 @@ void OscForgeImpl::begin(Stream& serial) {
   serial_ = &serial;
   ensureFilesystemMounted();
   loadConfig();
+  loadIoConfig();
   lastPingMs_ = millis();
   updateNetwork();
 }
@@ -230,6 +237,7 @@ void OscForgeImpl::update() {
   }
 
   updateNetwork();
+  updateIo();
 }
 
 bool OscForgeImpl::processIncomingByte(uint8_t value) {
@@ -237,7 +245,8 @@ bool OscForgeImpl::processIncomingByte(uint8_t value) {
     return decodeFrame();
   }
 
-  if (receiveBuffer_.size() >= kEncodedBufferSize) {
+  // Decoded COBS output is always shorter than its input, so this bound protects gDecodedFrame.
+  if (receiveBuffer_.size() >= kDecodedBufferSize) {
     receiveBuffer_.clear();
     return false;
   }
@@ -256,6 +265,9 @@ void OscForgeImpl::addNode(const char* oscPath, OscForge::OscType type,
       nodes_.begin(), nodes_.end(),
       [oscPath](const OscNode& node) { return node.path == oscPath; });
   if (existing != nodes_.end()) {
+    if (existing->managed) {
+      return;
+    }
     existing->type = type;
     existing->description = description == nullptr ? "" : description;
     return;
@@ -510,6 +522,12 @@ bool OscForgeImpl::handlePacket(const oscforge_OscForgePacket& packet) {
       return handleConfigGetRequest(packet.payload.config_get_req);
     case oscforge_OscForgePacket_config_set_req_tag:
       return handleConfigSetRequest(packet.payload.config_set_req);
+    case oscforge_OscForgePacket_io_config_get_req_tag:
+      return handleIoConfigGetRequest();
+    case oscforge_OscForgePacket_io_config_set_req_tag:
+      return handleIoConfigSetRequest(packet.payload.io_config_set_req);
+    case oscforge_OscForgePacket_board_info_req_tag:
+      return handleBoardInfoRequest();
     default:
       return false;
   }
@@ -541,11 +559,7 @@ bool OscForgeImpl::handleOscBundle(const oscforge_OscBundle& bundle) {
       stringReceiveCallback_(bundle.address, parameter.value.val_str);
       return true;
     case oscforge_OscParam_val_bool_tag:
-      if (boolReceiveCallback_ == nullptr) {
-        return false;
-      }
-      boolReceiveCallback_(bundle.address, parameter.value.val_bool);
-      return true;
+      return dispatchBool(bundle.address, parameter.value.val_bool);
     default:
       return false;
   }
@@ -1060,19 +1074,11 @@ bool OscForgeImpl::parseOscPacket(const uint8_t* packet, size_t packetLength) {
       return true;
     }
     case 'T':
-      expectedType = OscForge::OscType::Boolean;
-      if (!findNode(address.c_str(), expectedType) || boolReceiveCallback_ == nullptr) {
-        return false;
-      }
-      boolReceiveCallback_(address.c_str(), true);
-      return true;
     case 'F':
-      expectedType = OscForge::OscType::Boolean;
-      if (!findNode(address.c_str(), expectedType) || boolReceiveCallback_ == nullptr) {
+      if (!findNode(address.c_str(), OscForge::OscType::Boolean)) {
         return false;
       }
-      boolReceiveCallback_(address.c_str(), false);
-      return true;
+      return dispatchBool(address.c_str(), typeTags[1] == 'T');
     default:
       return false;
   }
@@ -1210,7 +1216,7 @@ String OscForgeImpl::buildOscQueryNodeJson(const String& path) const {
   if (exactNode != nullptr) {
     json += String(",\"DESCRIPTION\":\"") + escapeJson(exactNode->description) + "\"";
     json += String(",\"TYPE\":\"") + oscQueryTypeTag(exactNode->type) + "\"";
-    json += ",\"ACCESS\":3";
+    json += String(",\"ACCESS\":") + exactNode->access;
   }
   if (!childNames.empty()) {
     json += ",\"CONTENTS\":{";
@@ -1246,13 +1252,12 @@ bool OscForgeImpl::sendPacketMessage(const oscforge_OscForgePacket& packet) {
     return false;
   }
 
-  uint8_t buffer[kDecodedBufferSize] = {0};
-  pb_ostream_t stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
+  pb_ostream_t stream = pb_ostream_from_buffer(gOutgoingFrame, sizeof(gOutgoingFrame));
   if (!pb_encode(&stream, oscforge_OscForgePacket_fields, &packet)) {
     return false;
   }
 
-  return writeFrame(buffer, stream.bytes_written);
+  return writeFrame(gOutgoingFrame, stream.bytes_written);
 }
 
 bool OscForgeImpl::decodeFrame() {
@@ -1260,21 +1265,21 @@ bool OscForgeImpl::decodeFrame() {
     return false;
   }
 
-  uint8_t decoded[kDecodedBufferSize] = {0};
   const size_t decodedLength =
-      oscforge::cobsDecode(receiveBuffer_.data(), receiveBuffer_.size(), decoded);
+      oscforge::cobsDecode(receiveBuffer_.data(), receiveBuffer_.size(), gDecodedFrame);
   receiveBuffer_.clear();
   if (decodedLength == 0U) {
     return false;
   }
 
-  oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
-  pb_istream_t stream = pb_istream_from_buffer(decoded, decodedLength);
-  if (!pb_decode(&stream, oscforge_OscForgePacket_fields, &packet)) {
+  static const oscforge_OscForgePacket kEmptyPacket = oscforge_OscForgePacket_init_default;
+  gIncomingPacket = kEmptyPacket;
+  pb_istream_t stream = pb_istream_from_buffer(gDecodedFrame, decodedLength);
+  if (!pb_decode(&stream, oscforge_OscForgePacket_fields, &gIncomingPacket)) {
     return false;
   }
 
-  return handlePacket(packet);
+  return handlePacket(gIncomingPacket);
 }
 
 bool OscForgeImpl::writeFrame(const uint8_t* payload, size_t payloadLength) {
@@ -1282,13 +1287,15 @@ bool OscForgeImpl::writeFrame(const uint8_t* payload, size_t payloadLength) {
     return false;
   }
 
-  uint8_t encoded[kEncodedBufferSize] = {0};
-  const size_t encodedLength = oscforge::cobsEncode(payload, payloadLength, encoded);
-  if (encodedLength == 0U || encodedLength >= sizeof(encoded)) {
+  if (payloadLength > kDecodedBufferSize) {
+    return false;
+  }
+  const size_t encodedLength = oscforge::cobsEncode(payload, payloadLength, gEncodedFrame);
+  if (encodedLength == 0U || encodedLength >= sizeof(gEncodedFrame)) {
     return false;
   }
 
-  const size_t bytesWritten = serial_->write(encoded, encodedLength);
+  const size_t bytesWritten = serial_->write(gEncodedFrame, encodedLength);
   if (bytesWritten != encodedLength) {
     return false;
   }
