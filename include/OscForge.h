@@ -23,6 +23,7 @@ class OscForge {
     TransportMode transportMode = TransportMode::OscQuery;
     String remoteHost;
     uint16_t remotePort = 9000U;
+    uint16_t localPort = 8000U;
   };
 
   enum class OperationMode : uint8_t {
@@ -31,11 +32,34 @@ class OscForge {
     Hybrid = 2,
   };
 
+  enum class OscType : uint8_t {
+    Int32 = 0,
+    Float = 1,
+    String = 2,
+    Boolean = 3,
+  };
+
+  using OscIntCallback = void (*)(const char* path, int32_t value);
+  using OscFloatCallback = void (*)(const char* path, float value);
+  using OscStringCallback = void (*)(const char* path, const char* value);
+  using OscBoolCallback = void (*)(const char* path, bool value);
+  using OscCallback = OscFloatCallback;
+
   OscForge();
   ~OscForge();
 
   void begin(Stream& serial = Serial);
   void update();
+
+  void addNode(const char* oscPath, OscType type, const char* description = "");
+  bool send(const char* oscPath, int32_t value);
+  bool send(const char* oscPath, float value);
+  bool send(const char* oscPath, const char* value);
+  bool send(const char* oscPath, bool value);
+  void onReceive(OscIntCallback callback);
+  void onReceive(OscFloatCallback callback);
+  void onReceive(OscStringCallback callback);
+  void onReceive(OscBoolCallback callback);
 
   bool processIncomingByte(uint8_t value);
   bool sendSyncRequest(bool requestUsbMode, uint32_t clientVersion = 1U);

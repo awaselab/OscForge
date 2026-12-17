@@ -70,6 +70,7 @@ typedef struct _oscforge_DeviceConfig {
     oscforge_TransportMode transport_mode;
     char osc_target_host[64];
     uint32_t osc_target_port;
+    uint32_t osc_local_port;
 } oscforge_DeviceConfig;
 
 typedef struct _oscforge_WifiConfig {
@@ -164,7 +165,7 @@ extern "C" {
 #define oscforge_SyncResponse_init_default       {0, _oscforge_SyncResponse_OperationMode_MIN, 0}
 #define oscforge_Ping_init_default               {0}
 #define oscforge_Pong_init_default               {0}
-#define oscforge_DeviceConfig_init_default       {"", _oscforge_TransportMode_MIN, "", 0}
+#define oscforge_DeviceConfig_init_default       {"", _oscforge_TransportMode_MIN, "", 0, 0}
 #define oscforge_WifiConfig_init_default         {"", "", 0, "", "", ""}
 #define oscforge_ConfigGetRequest_init_default   {0}
 #define oscforge_ConfigGetResponse_init_default  {0, false, oscforge_DeviceConfig_init_default, false, oscforge_WifiConfig_init_default, ""}
@@ -177,7 +178,7 @@ extern "C" {
 #define oscforge_SyncResponse_init_zero          {0, _oscforge_SyncResponse_OperationMode_MIN, 0}
 #define oscforge_Ping_init_zero                  {0}
 #define oscforge_Pong_init_zero                  {0}
-#define oscforge_DeviceConfig_init_zero          {"", _oscforge_TransportMode_MIN, "", 0}
+#define oscforge_DeviceConfig_init_zero          {"", _oscforge_TransportMode_MIN, "", 0, 0}
 #define oscforge_WifiConfig_init_zero            {"", "", 0, "", "", ""}
 #define oscforge_ConfigGetRequest_init_zero      {0}
 #define oscforge_ConfigGetResponse_init_zero     {0, false, oscforge_DeviceConfig_init_zero, false, oscforge_WifiConfig_init_zero, ""}
@@ -204,6 +205,7 @@ extern "C" {
 #define oscforge_DeviceConfig_transport_mode_tag 2
 #define oscforge_DeviceConfig_osc_target_host_tag 3
 #define oscforge_DeviceConfig_osc_target_port_tag 4
+#define oscforge_DeviceConfig_osc_local_port_tag 5
 #define oscforge_WifiConfig_ssid_tag             1
 #define oscforge_WifiConfig_password_tag         2
 #define oscforge_WifiConfig_use_dhcp_tag         3
@@ -275,7 +277,8 @@ X(a, STATIC,   SINGULAR, UINT32,   timestamp,         1)
 X(a, STATIC,   SINGULAR, STRING,   device_name,       1) \
 X(a, STATIC,   SINGULAR, UENUM,    transport_mode,    2) \
 X(a, STATIC,   SINGULAR, STRING,   osc_target_host,   3) \
-X(a, STATIC,   SINGULAR, UINT32,   osc_target_port,   4)
+X(a, STATIC,   SINGULAR, UINT32,   osc_target_port,   4) \
+X(a, STATIC,   SINGULAR, UINT32,   osc_local_port,    5)
 #define oscforge_DeviceConfig_CALLBACK NULL
 #define oscforge_DeviceConfig_DEFAULT NULL
 
@@ -374,10 +377,10 @@ extern const pb_msgdesc_t oscforge_OscForgePacket_msg;
 /* Maximum encoded size of messages (where known) */
 #define OSCFORGE_PROTO_OSC_FORGE_PB_H_MAX_SIZE   oscforge_OscForgePacket_size
 #define oscforge_ConfigGetRequest_size           2
-#define oscforge_ConfigGetResponse_size          409
-#define oscforge_ConfigSetRequest_size           312
+#define oscforge_ConfigGetResponse_size          415
+#define oscforge_ConfigSetRequest_size           318
 #define oscforge_ConfigSetResponse_size          99
-#define oscforge_DeviceConfig_size               106
+#define oscforge_DeviceConfig_size               112
 #define oscforge_OscBundle_size                  865
 #define oscforge_OscForgePacket_size             874
 #define oscforge_OscParam_size                   98

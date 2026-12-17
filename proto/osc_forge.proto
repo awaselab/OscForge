@@ -59,6 +59,7 @@ message DeviceConfig {
   TransportMode transport_mode = 2;
   string osc_target_host = 3;
   uint32 osc_target_port = 4;
+  uint32 osc_local_port = 5;
 }
 
 message WifiConfig {

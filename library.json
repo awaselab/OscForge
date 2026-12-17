@@ -27,6 +27,12 @@
       "version": "^0.4.8"
     }
   ],
+  "build": {
+    "srcFilter": [
+      "+<*>",
+      "-<main.cpp>"
+    ]
+  },
   "frameworks": "arduino",
   "platforms": "espressif32"
 }

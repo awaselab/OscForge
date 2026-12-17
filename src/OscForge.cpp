@@ -18,6 +18,52 @@ void OscForge::update() {
   }
 }
 
+void OscForge::addNode(const char* oscPath, OscType type, const char* description) {
+  if (impl_) {
+    impl_->addNode(oscPath, type, description);
+  }
+}
+
+bool OscForge::send(const char* oscPath, int32_t value) {
+  return impl_ ? impl_->send(oscPath, value) : false;
+}
+
+bool OscForge::send(const char* oscPath, float value) {
+  return impl_ ? impl_->send(oscPath, value) : false;
+}
+
+bool OscForge::send(const char* oscPath, const char* value) {
+  return impl_ ? impl_->send(oscPath, value) : false;
+}
+
+bool OscForge::send(const char* oscPath, bool value) {
+  return impl_ ? impl_->send(oscPath, value) : false;
+}
+
+void OscForge::onReceive(OscIntCallback callback) {
+  if (impl_) {
+    impl_->onReceive(callback);
+  }
+}
+
+void OscForge::onReceive(OscFloatCallback callback) {
+  if (impl_) {
+    impl_->onReceive(callback);
+  }
+}
+
+void OscForge::onReceive(OscStringCallback callback) {
+  if (impl_) {
+    impl_->onReceive(callback);
+  }
+}
+
+void OscForge::onReceive(OscBoolCallback callback) {
+  if (impl_) {
+    impl_->onReceive(callback);
+  }
+}
+
 bool OscForge::processIncomingByte(uint8_t value) {
   return impl_ ? impl_->processIncomingByte(value) : false;
 }

@@ -119,6 +119,13 @@ def _require_int(data: dict, key: str, default: int) -> int:
     return value
 
 
+def _require_port(data: dict, key: str, default: int) -> int:
+    value = _require_int(data, key, default)
+    if not 1 <= value <= 65535:
+        raise ValueError(f"`{key}` must be between 1 and 65535.")
+    return value
+
+
 def _require_bool(data: dict, key: str, default: bool) -> bool:
     value = data.get(key, default)
     if not isinstance(value, bool):
@@ -144,7 +151,12 @@ def send_config_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None
     else:
         request.config_set_req.device.transport_mode = proto.TRANSPORT_OSCQUERY
     request.config_set_req.device.osc_target_host = _require_string(device, "osc_target_host")
-    request.config_set_req.device.osc_target_port = _require_int(device, "osc_target_port", 9000)
+    request.config_set_req.device.osc_target_port = _require_port(
+        device, "osc_target_port", 9000
+    )
+    request.config_set_req.device.osc_local_port = _require_port(
+        device, "osc_local_port", 8000
+    )
 
     request.config_set_req.wifi.ssid = _require_string(wifi, "ssid")
     request.config_set_req.wifi.password = _require_string(wifi, "password")

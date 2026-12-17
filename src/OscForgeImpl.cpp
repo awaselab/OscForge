@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
 #include <LittleFS.h>
+#include <WiFi.h>
 #include <pb_decode.h>
 #include <pb_encode.h>
 
@@ -12,6 +15,7 @@ namespace {
 
 constexpr size_t kEncodedBufferSize = 1024U;
 constexpr size_t kDecodedBufferSize = 1024U;
+constexpr size_t kMaxOscPacketSize = 1024U;
 
 String trimTrailingNewline(String value) {
   value.trim();
@@ -27,32 +31,205 @@ void copyToProtoString(char (&target)[N], const String& source) {
   }
 }
 
+void appendPaddedString(std::vector<uint8_t>* buffer, const char* value) {
+  const size_t length = strlen(value) + 1U;
+  buffer->insert(buffer->end(), value, value + length);
+  while ((buffer->size() % 4U) != 0U) {
+    buffer->push_back(0U);
+  }
+}
+
+bool readPaddedString(const uint8_t* packet, size_t packetLength, size_t* offset,
+                      String* value) {
+  if (*offset >= packetLength) {
+    return false;
+  }
+
+  const size_t start = *offset;
+  size_t end = start;
+  while (end < packetLength && packet[end] != 0U) {
+    ++end;
+  }
+  if (end >= packetLength) {
+    return false;
+  }
+
+  *value = String(reinterpret_cast<const char*>(packet + start));
+  *offset = (end + 4U) & ~static_cast<size_t>(3U);
+  return *offset <= packetLength;
+}
+
+uint32_t readBigEndianUint32(const uint8_t* data) {
+  return (static_cast<uint32_t>(data[0]) << 24U) |
+         (static_cast<uint32_t>(data[1]) << 16U) |
+         (static_cast<uint32_t>(data[2]) << 8U) |
+         static_cast<uint32_t>(data[3]);
+}
+
+String escapeJson(const String& input) {
+  String output;
+  output.reserve(input.length() + 8U);
+  for (size_t index = 0; index < input.length(); ++index) {
+    const char value = input[index];
+    switch (value) {
+      case '"':
+        output += "\\\"";
+        break;
+      case '\\':
+        output += "\\\\";
+        break;
+      case '\n':
+        output += "\\n";
+        break;
+      case '\r':
+        output += "\\r";
+        break;
+      case '\t':
+        output += "\\t";
+        break;
+      default:
+        if (static_cast<uint8_t>(value) >= 0x20U) {
+          output += value;
+        }
+        break;
+    }
+  }
+  return output;
+}
+
+String normalizeOscPath(const String& path) {
+  if (path.isEmpty()) {
+    return "/";
+  }
+
+  String normalized = path;
+  const int queryIndex = normalized.indexOf('?');
+  if (queryIndex >= 0) {
+    normalized = normalized.substring(0, queryIndex);
+  }
+  if (!normalized.startsWith("/")) {
+    normalized = "/" + normalized;
+  }
+  while (normalized.length() > 1U && normalized.endsWith("/")) {
+    normalized.remove(normalized.length() - 1U);
+  }
+  return normalized;
+}
+
+String sanitizeHostname(const String& input) {
+  String hostname;
+  hostname.reserve(input.length());
+  for (size_t index = 0; index < input.length(); ++index) {
+    char value = input[index];
+    if (value >= 'A' && value <= 'Z') {
+      value = static_cast<char>(value - 'A' + 'a');
+    }
+    if ((value >= 'a' && value <= 'z') || (value >= '0' && value <= '9') ||
+        value == '-') {
+      hostname += value;
+    } else if (!hostname.isEmpty() && !hostname.endsWith("-")) {
+      hostname += '-';
+    }
+  }
+  while (hostname.endsWith("-")) {
+    hostname.remove(hostname.length() - 1U);
+  }
+  return hostname.isEmpty() ? String("oscforge") : hostname;
+}
+
+const char* oscQueryTypeTag(OscForge::OscType type) {
+  switch (type) {
+    case OscForge::OscType::Int32:
+      return "i";
+    case OscForge::OscType::Float:
+      return "f";
+    case OscForge::OscType::String:
+      return "s";
+    case OscForge::OscType::Boolean:
+      return "T";
+  }
+  return "";
+}
+
+uint16_t jsonUint16(const String& json, const char* key) {
+  const String marker = String("\"") + key + "\"";
+  const int keyIndex = json.indexOf(marker);
+  if (keyIndex < 0) {
+    return 0U;
+  }
+  const int separatorIndex = json.indexOf(':', keyIndex + marker.length());
+  if (separatorIndex < 0) {
+    return 0U;
+  }
+  const long value = json.substring(separatorIndex + 1).toInt();
+  return value > 0 && value <= 65535L ? static_cast<uint16_t>(value) : 0U;
+}
+
+bool jsonStringEquals(const String& json, const char* key, const char* expected) {
+  const String marker = String("\"") + key + "\"";
+  const int keyIndex = json.indexOf(marker);
+  if (keyIndex < 0) {
+    return false;
+  }
+  const int separatorIndex = json.indexOf(':', keyIndex + marker.length());
+  const int startQuote = json.indexOf('"', separatorIndex + 1);
+  const int endQuote = json.indexOf('"', startQuote + 1);
+  if (separatorIndex < 0 || startQuote < 0 || endQuote < 0) {
+    return false;
+  }
+  return json.substring(startQuote + 1, endQuote).equalsIgnoreCase(expected);
+}
+
+String jsonString(const String& json, const char* key) {
+  const String marker = String("\"") + key + "\"";
+  const int keyIndex = json.indexOf(marker);
+  if (keyIndex < 0) {
+    return String();
+  }
+  const int separatorIndex = json.indexOf(':', keyIndex + marker.length());
+  const int startQuote = json.indexOf('"', separatorIndex + 1);
+  const int endQuote = json.indexOf('"', startQuote + 1);
+  if (separatorIndex < 0 || startQuote < 0 || endQuote < 0) {
+    return String();
+  }
+  return json.substring(startQuote + 1, endQuote);
+}
+
 }  // namespace
 
 OscForgeImpl::OscForgeImpl() = default;
 
-OscForgeImpl::~OscForgeImpl() = default;
+OscForgeImpl::~OscForgeImpl() {
+  if (oscQueryServer_) {
+    oscQueryServer_->stop();
+  }
+  udp_.stop();
+  if (mdnsInitialized_) {
+    MDNS.end();
+  }
+}
 
 void OscForgeImpl::begin(Stream& serial) {
   serial_ = &serial;
   ensureFilesystemMounted();
   loadConfig();
   lastPingMs_ = millis();
+  updateNetwork();
 }
 
 void OscForgeImpl::update() {
-  if (!serial_) {
-    return;
+  if (serial_) {
+    while (serial_->available() > 0) {
+      processIncomingByte(static_cast<uint8_t>(serial_->read()));
+    }
   }
 
-  while (serial_->available() > 0) {
-    processIncomingByte(static_cast<uint8_t>(serial_->read()));
-  }
-
-  if (mode_ == OperationMode::UsbDirect && (millis() - lastPingMs_ > kModeTimeoutMs)) {
+  if (mode_ != OperationMode::Standalone && (millis() - lastPingMs_ > kModeTimeoutMs)) {
     mode_ = OperationMode::Standalone;
     synced_ = false;
   }
+
+  updateNetwork();
 }
 
 bool OscForgeImpl::processIncomingByte(uint8_t value) {
@@ -67,6 +244,116 @@ bool OscForgeImpl::processIncomingByte(uint8_t value) {
 
   receiveBuffer_.push_back(value);
   return true;
+}
+
+void OscForgeImpl::addNode(const char* oscPath, OscForge::OscType type,
+                           const char* description) {
+  if (oscPath == nullptr || oscPath[0] != '/') {
+    return;
+  }
+
+  const auto existing = std::find_if(
+      nodes_.begin(), nodes_.end(),
+      [oscPath](const OscNode& node) { return node.path == oscPath; });
+  if (existing != nodes_.end()) {
+    existing->type = type;
+    existing->description = description == nullptr ? "" : description;
+    return;
+  }
+
+  OscNode node;
+  node.path = oscPath;
+  node.type = type;
+  node.description = description == nullptr ? "" : description;
+  nodes_.push_back(node);
+}
+
+bool OscForgeImpl::send(const char* oscPath, int32_t value) {
+  if (!findNode(oscPath, OscForge::OscType::Int32)) {
+    return false;
+  }
+
+  const uint32_t encoded = static_cast<uint32_t>(value);
+  const uint8_t payload[4] = {
+      static_cast<uint8_t>(encoded >> 24U), static_cast<uint8_t>(encoded >> 16U),
+      static_cast<uint8_t>(encoded >> 8U), static_cast<uint8_t>(encoded)};
+  bool sent = false;
+  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+    sent = sendUsbValue(oscPath, value);
+  }
+  if (mode_ != OperationMode::UsbDirect) {
+    sent = sendOscMessage(oscPath, "i", payload, sizeof(payload)) || sent;
+  }
+  return sent;
+}
+
+bool OscForgeImpl::send(const char* oscPath, float value) {
+  if (!findNode(oscPath, OscForge::OscType::Float)) {
+    return false;
+  }
+
+  uint32_t encoded = 0U;
+  static_assert(sizeof(encoded) == sizeof(value), "float must be 32-bit");
+  memcpy(&encoded, &value, sizeof(encoded));
+  const uint8_t payload[4] = {
+      static_cast<uint8_t>(encoded >> 24U), static_cast<uint8_t>(encoded >> 16U),
+      static_cast<uint8_t>(encoded >> 8U), static_cast<uint8_t>(encoded)};
+  bool sent = false;
+  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+    sent = sendUsbValue(oscPath, value);
+  }
+  if (mode_ != OperationMode::UsbDirect) {
+    sent = sendOscMessage(oscPath, "f", payload, sizeof(payload)) || sent;
+  }
+  return sent;
+}
+
+bool OscForgeImpl::send(const char* oscPath, const char* value) {
+  if (value == nullptr || !findNode(oscPath, OscForge::OscType::String)) {
+    return false;
+  }
+
+  std::vector<uint8_t> payload;
+  appendPaddedString(&payload, value);
+  bool sent = false;
+  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+    sent = sendUsbValue(oscPath, value);
+  }
+  if (mode_ != OperationMode::UsbDirect) {
+    sent = sendOscMessage(oscPath, "s", payload.data(), payload.size()) || sent;
+  }
+  return sent;
+}
+
+bool OscForgeImpl::send(const char* oscPath, bool value) {
+  if (!findNode(oscPath, OscForge::OscType::Boolean)) {
+    return false;
+  }
+
+  bool sent = false;
+  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+    sent = sendUsbValue(oscPath, value);
+  }
+  if (mode_ != OperationMode::UsbDirect) {
+    sent = sendOscMessage(oscPath, value ? "T" : "F", nullptr, 0U) || sent;
+  }
+  return sent;
+}
+
+void OscForgeImpl::onReceive(OscForge::OscIntCallback callback) {
+  intReceiveCallback_ = callback;
+}
+
+void OscForgeImpl::onReceive(OscForge::OscFloatCallback callback) {
+  floatReceiveCallback_ = callback;
+}
+
+void OscForgeImpl::onReceive(OscForge::OscStringCallback callback) {
+  stringReceiveCallback_ = callback;
+}
+
+void OscForgeImpl::onReceive(OscForge::OscBoolCallback callback) {
+  boolReceiveCallback_ = callback;
 }
 
 bool OscForgeImpl::sendSyncRequest(bool requestUsbMode, uint32_t clientVersion) {
@@ -137,12 +424,25 @@ bool OscForgeImpl::loadConfig() {
     } else if (key == "remote_host") {
       loaded.remoteHost = value;
     } else if (key == "remote_port") {
-      loaded.remotePort = static_cast<uint16_t>(value.toInt());
+      const long port = value.toInt();
+      loaded.remotePort =
+          port > 0L && port <= 65535L ? static_cast<uint16_t>(port) : 9000U;
+    } else if (key == "local_port") {
+      const long port = value.toInt();
+      loaded.localPort =
+          port > 0L && port <= 65535L ? static_cast<uint16_t>(port) : 8000U;
     }
   }
 
   file.close();
+  if (loaded.remotePort == 0U) {
+    loaded.remotePort = 9000U;
+  }
+  if (loaded.localPort == 0U) {
+    loaded.localPort = 8000U;
+  }
   config_ = loaded;
+  networkConfigDirty_ = true;
   return true;
 }
 
@@ -167,12 +467,21 @@ bool OscForgeImpl::saveConfig() {
               config_.transportMode == OscForge::TransportMode::DirectUdp ? 1U : 0U);
   file.printf("remote_host=%s\n", config_.remoteHost.c_str());
   file.printf("remote_port=%u\n", static_cast<unsigned>(config_.remotePort));
+  file.printf("local_port=%u\n", static_cast<unsigned>(config_.localPort));
   file.close();
   return true;
 }
 
 void OscForgeImpl::setNetworkConfig(const OscForge::NetworkConfig& config) {
+  stopNetwork();
   config_ = config;
+  if (config_.remotePort == 0U) {
+    config_.remotePort = 9000U;
+  }
+  if (config_.localPort == 0U) {
+    config_.localPort = 8000U;
+  }
+  networkConfigDirty_ = true;
 }
 
 OscForge::NetworkConfig OscForgeImpl::networkConfig() const {
@@ -189,6 +498,8 @@ bool OscForgeImpl::isUsbDirectMode() const {
 
 bool OscForgeImpl::handlePacket(const oscforge_OscForgePacket& packet) {
   switch (packet.which_payload) {
+    case oscforge_OscForgePacket_osc_bundle_tag:
+      return handleOscBundle(packet.payload.osc_bundle);
     case oscforge_OscForgePacket_sync_req_tag:
       return handleSyncRequest(packet.payload.sync_req);
     case oscforge_OscForgePacket_ping_tag:
@@ -204,8 +515,48 @@ bool OscForgeImpl::handlePacket(const oscforge_OscForgePacket& packet) {
   }
 }
 
+bool OscForgeImpl::handleOscBundle(const oscforge_OscBundle& bundle) {
+  if (bundle.params_count == 0U) {
+    return false;
+  }
+
+  const oscforge_OscParam& parameter = bundle.params[0];
+  switch (parameter.which_value) {
+    case oscforge_OscParam_val_int_tag:
+      if (intReceiveCallback_ == nullptr) {
+        return false;
+      }
+      intReceiveCallback_(bundle.address, parameter.value.val_int);
+      return true;
+    case oscforge_OscParam_val_float_tag:
+      if (floatReceiveCallback_ == nullptr) {
+        return false;
+      }
+      floatReceiveCallback_(bundle.address, parameter.value.val_float);
+      return true;
+    case oscforge_OscParam_val_str_tag:
+      if (stringReceiveCallback_ == nullptr) {
+        return false;
+      }
+      stringReceiveCallback_(bundle.address, parameter.value.val_str);
+      return true;
+    case oscforge_OscParam_val_bool_tag:
+      if (boolReceiveCallback_ == nullptr) {
+        return false;
+      }
+      boolReceiveCallback_(bundle.address, parameter.value.val_bool);
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool OscForgeImpl::handleSyncRequest(const oscforge_SyncRequest& request) {
-  mode_ = request.request_usb_mode ? OperationMode::UsbDirect : OperationMode::Standalone;
+  if (request.request_usb_mode) {
+    mode_ = config_.wifiSsid.isEmpty() ? OperationMode::UsbDirect : OperationMode::Hybrid;
+  } else {
+    mode_ = OperationMode::Standalone;
+  }
   synced_ = true;
   lastPingMs_ = millis();
 
@@ -243,6 +594,8 @@ bool OscForgeImpl::handlePong(const oscforge_Pong& pong) {
 bool OscForgeImpl::handleConfigGetRequest(const oscforge_ConfigGetRequest& request) {
   oscforge_ConfigGetResponse response = oscforge_ConfigGetResponse_init_default;
   response.ok = true;
+  response.has_device = true;
+  response.has_wifi = true;
   fillDeviceConfig(&response.device);
   fillWifiConfig(&response.wifi, request.include_sensitive);
   copyToProtoString(response.message, "config snapshot");
@@ -255,17 +608,41 @@ bool OscForgeImpl::handleConfigGetRequest(const oscforge_ConfigGetRequest& reque
 }
 
 bool OscForgeImpl::handleConfigSetRequest(const oscforge_ConfigSetRequest& request) {
-  applyDeviceConfig(request.device);
-  applyWifiConfig(request.wifi);
+  bool valid = true;
+  if (request.has_device) {
+    valid = request.device.osc_target_port <= 65535U &&
+            request.device.osc_local_port <= 65535U;
+  }
+  if (valid && request.has_wifi && strlen(request.wifi.ssid) > 0U &&
+      !request.wifi.use_dhcp) {
+    IPAddress localIp;
+    IPAddress gateway;
+    IPAddress subnet;
+    valid = localIp.fromString(request.wifi.static_ip) &&
+            gateway.fromString(request.wifi.gateway) &&
+            subnet.fromString(request.wifi.subnet_mask);
+  }
 
-  bool persisted = true;
-  if (request.persist) {
-    persisted = saveConfig();
+  bool persisted = valid;
+  if (valid) {
+    stopNetwork();
+    if (request.has_device) {
+      applyDeviceConfig(request.device);
+    }
+    if (request.has_wifi) {
+      applyWifiConfig(request.wifi);
+    }
+    networkConfigDirty_ = true;
+    if (request.persist) {
+      persisted = saveConfig();
+    }
   }
 
   oscforge_ConfigSetResponse response = oscforge_ConfigSetResponse_init_default;
   response.ok = persisted;
-  copyToProtoString(response.message, persisted ? "config updated" : "config update failed");
+  copyToProtoString(response.message,
+                    !valid ? "invalid config"
+                           : (persisted ? "config updated" : "config update failed"));
 
   oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
   packet.sequence = nextSequence_++;
@@ -282,6 +659,7 @@ void OscForgeImpl::fillDeviceConfig(oscforge_DeviceConfig* output) const {
           : oscforge_TransportMode_TRANSPORT_OSCQUERY;
   copyToProtoString(output->osc_target_host, config_.remoteHost);
   output->osc_target_port = config_.remotePort;
+  output->osc_local_port = config_.localPort;
 }
 
 void OscForgeImpl::fillWifiConfig(oscforge_WifiConfig* output, bool includeSensitive) const {
@@ -304,18 +682,563 @@ void OscForgeImpl::applyDeviceConfig(const oscforge_DeviceConfig& input) {
           ? OscForge::TransportMode::DirectUdp
           : OscForge::TransportMode::OscQuery;
   config_.remoteHost = String(input.osc_target_host);
-  config_.remotePort = static_cast<uint16_t>(input.osc_target_port);
+  config_.remotePort =
+      input.osc_target_port > 0U && input.osc_target_port <= 65535U
+          ? static_cast<uint16_t>(input.osc_target_port)
+          : 9000U;
+  config_.localPort =
+      input.osc_local_port > 0U && input.osc_local_port <= 65535U
+          ? static_cast<uint16_t>(input.osc_local_port)
+          : 8000U;
 }
 
 void OscForgeImpl::applyWifiConfig(const oscforge_WifiConfig& input) {
   config_.wifiSsid = String(input.ssid);
-  if (strlen(input.password) > 0) {
-    config_.wifiPassword = String(input.password);
-  }
+  config_.wifiPassword = String(input.password);
   config_.useDhcp = input.use_dhcp;
   config_.staticIp = String(input.static_ip);
   config_.subnetMask = String(input.subnet_mask);
   config_.gateway = String(input.gateway);
+}
+
+bool OscForgeImpl::sendUsbValue(const char* oscPath, int32_t value) {
+  oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
+  if (strlen(oscPath) >= sizeof(packet.payload.osc_bundle.address)) {
+    return false;
+  }
+  packet.sequence = nextSequence_++;
+  packet.which_payload = oscforge_OscForgePacket_osc_bundle_tag;
+  copyToProtoString(packet.payload.osc_bundle.address, String(oscPath));
+  packet.payload.osc_bundle.params_count = 1U;
+  oscforge_OscParam& parameter = packet.payload.osc_bundle.params[0];
+  copyToProtoString(parameter.key, "value");
+  parameter.which_value = oscforge_OscParam_val_int_tag;
+  parameter.value.val_int = value;
+  return sendPacketMessage(packet);
+}
+
+bool OscForgeImpl::sendUsbValue(const char* oscPath, float value) {
+  oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
+  if (strlen(oscPath) >= sizeof(packet.payload.osc_bundle.address)) {
+    return false;
+  }
+  packet.sequence = nextSequence_++;
+  packet.which_payload = oscforge_OscForgePacket_osc_bundle_tag;
+  copyToProtoString(packet.payload.osc_bundle.address, String(oscPath));
+  packet.payload.osc_bundle.params_count = 1U;
+  oscforge_OscParam& parameter = packet.payload.osc_bundle.params[0];
+  copyToProtoString(parameter.key, "value");
+  parameter.which_value = oscforge_OscParam_val_float_tag;
+  parameter.value.val_float = value;
+  return sendPacketMessage(packet);
+}
+
+bool OscForgeImpl::sendUsbValue(const char* oscPath, const char* value) {
+  oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
+  if (strlen(oscPath) >= sizeof(packet.payload.osc_bundle.address) ||
+      strlen(value) >= sizeof(packet.payload.osc_bundle.params[0].value.val_str)) {
+    return false;
+  }
+  packet.sequence = nextSequence_++;
+  packet.which_payload = oscforge_OscForgePacket_osc_bundle_tag;
+  copyToProtoString(packet.payload.osc_bundle.address, String(oscPath));
+  packet.payload.osc_bundle.params_count = 1U;
+  oscforge_OscParam& parameter = packet.payload.osc_bundle.params[0];
+  copyToProtoString(parameter.key, "value");
+  parameter.which_value = oscforge_OscParam_val_str_tag;
+  copyToProtoString(parameter.value.val_str, String(value));
+  return sendPacketMessage(packet);
+}
+
+bool OscForgeImpl::sendUsbValue(const char* oscPath, bool value) {
+  oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
+  if (strlen(oscPath) >= sizeof(packet.payload.osc_bundle.address)) {
+    return false;
+  }
+  packet.sequence = nextSequence_++;
+  packet.which_payload = oscforge_OscForgePacket_osc_bundle_tag;
+  copyToProtoString(packet.payload.osc_bundle.address, String(oscPath));
+  packet.payload.osc_bundle.params_count = 1U;
+  oscforge_OscParam& parameter = packet.payload.osc_bundle.params[0];
+  copyToProtoString(parameter.key, "value");
+  parameter.which_value = oscforge_OscParam_val_bool_tag;
+  parameter.value.val_bool = value;
+  return sendPacketMessage(packet);
+}
+
+void OscForgeImpl::updateNetwork() {
+  if (config_.wifiSsid.isEmpty()) {
+    if (networkConfigDirty_ || wifiStarted_ || udpInitialized_) {
+      stopNetwork();
+      networkConfigDirty_ = false;
+    }
+    return;
+  }
+
+  if (networkConfigDirty_ || !wifiStarted_) {
+    startWifi();
+    networkConfigDirty_ = false;
+  }
+
+  if (WiFi.status() != WL_CONNECTED) {
+    if (wifiConnected_) {
+      if (oscQueryServer_) {
+        oscQueryServer_->stop();
+        oscQueryServer_.reset();
+      }
+      udp_.stop();
+      if (mdnsInitialized_) {
+        MDNS.end();
+      }
+      wifiConnected_ = false;
+      udpInitialized_ = false;
+      mdnsInitialized_ = false;
+      discoveredTargetIp_ = IPAddress();
+      discoveredTargetPort_ = 0U;
+      lastDiscoveryMs_ = 0U;
+    }
+    if (wifiStarted_ && millis() - lastWifiAttemptMs_ >= kWifiRetryMs) {
+      WiFi.disconnect();
+      startWifi();
+    }
+    return;
+  }
+
+  wifiConnected_ = true;
+  if (!udpInitialized_ && !startOscServices()) {
+    return;
+  }
+
+  handleOscQueryHttp();
+
+  if (config_.transportMode == OscForge::TransportMode::OscQuery &&
+      (lastDiscoveryMs_ == 0U || millis() - lastDiscoveryMs_ >= kDiscoveryRetryMs)) {
+    discoverOscQueryTarget();
+  }
+
+  int packetLength = udp_.parsePacket();
+  while (packetLength > 0) {
+    if (packetLength <= static_cast<int>(kMaxOscPacketSize)) {
+      std::vector<uint8_t> packet(static_cast<size_t>(packetLength));
+      const int bytesRead = udp_.read(packet.data(), packet.size());
+      if (bytesRead == packetLength) {
+        parseOscPacket(packet.data(), packet.size());
+      }
+    } else {
+      udp_.flush();
+    }
+    packetLength = udp_.parsePacket();
+  }
+}
+
+void OscForgeImpl::startWifi() {
+  if (config_.wifiSsid.isEmpty()) {
+    return;
+  }
+
+  WiFi.mode(WIFI_STA);
+  const String hostname = sanitizeHostname(config_.deviceName);
+  WiFi.setHostname(hostname.c_str());
+
+  if (config_.useDhcp) {
+    WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+  } else {
+    IPAddress localIp;
+    IPAddress gateway;
+    IPAddress subnet;
+    if (localIp.fromString(config_.staticIp) && gateway.fromString(config_.gateway) &&
+        subnet.fromString(config_.subnetMask)) {
+      WiFi.config(localIp, gateway, subnet);
+    }
+  }
+
+  WiFi.begin(config_.wifiSsid.c_str(), config_.wifiPassword.c_str());
+  wifiStarted_ = true;
+  lastWifiAttemptMs_ = millis();
+}
+
+void OscForgeImpl::stopNetwork() {
+  if (oscQueryServer_) {
+    oscQueryServer_->stop();
+    oscQueryServer_.reset();
+  }
+  udp_.stop();
+  if (mdnsInitialized_) {
+    MDNS.end();
+  }
+  if (wifiStarted_) {
+    WiFi.disconnect();
+  }
+
+  wifiStarted_ = false;
+  wifiConnected_ = false;
+  udpInitialized_ = false;
+  mdnsInitialized_ = false;
+  discoveredTargetIp_ = IPAddress();
+  discoveredTargetPort_ = 0U;
+  lastDiscoveryMs_ = 0U;
+}
+
+bool OscForgeImpl::startOscServices() {
+  if (WiFi.status() != WL_CONNECTED) {
+    return false;
+  }
+
+  if (udp_.begin(config_.localPort) == 0U) {
+    return false;
+  }
+  udpInitialized_ = true;
+
+  const String hostname = sanitizeHostname(config_.deviceName);
+  mdnsInitialized_ = MDNS.begin(hostname.c_str());
+  if (!mdnsInitialized_) {
+    udp_.stop();
+    udpInitialized_ = false;
+    return false;
+  }
+
+  oscQueryServer_.reset(new WiFiServer(kOscQueryHttpPort));
+  oscQueryServer_->begin();
+
+  MDNS.addService("oscjson", "tcp", kOscQueryHttpPort);
+  MDNS.addServiceTxt("oscjson", "tcp", "txtvers", "1");
+
+  if (config_.transportMode == OscForge::TransportMode::DirectUdp) {
+    discoveredTargetPort_ = config_.remotePort;
+  }
+  return true;
+}
+
+bool OscForgeImpl::discoverOscQueryTarget() {
+  lastDiscoveryMs_ = millis();
+  discoveredTargetIp_ = IPAddress();
+  discoveredTargetPort_ = 0U;
+
+  const int serviceCount = MDNS.queryService("oscjson", "tcp");
+  for (int index = 0; index < serviceCount; ++index) {
+    const IPAddress serviceIp = MDNS.IP(index);
+    if (serviceIp == WiFi.localIP()) {
+      continue;
+    }
+
+    HTTPClient http;
+    http.setConnectTimeout(1500);
+    http.setTimeout(1500);
+    const String url =
+        String("http://") + serviceIp.toString() + ":" + MDNS.port(index) + "/?HOST_INFO";
+    if (!http.begin(url)) {
+      continue;
+    }
+
+    const int responseCode = http.GET();
+    const String response = responseCode == HTTP_CODE_OK ? http.getString() : String();
+    http.end();
+    const String transport = jsonString(response, "OSC_TRANSPORT");
+    if (responseCode != HTTP_CODE_OK ||
+        (!transport.isEmpty() && !jsonStringEquals(response, "OSC_TRANSPORT", "UDP"))) {
+      continue;
+    }
+
+    uint16_t oscPort = jsonUint16(response, "OSC_PORT");
+    if (oscPort == 0U) {
+      oscPort = MDNS.port(index);
+    }
+
+    IPAddress oscIp = serviceIp;
+    const String advertisedIp = jsonString(response, "OSC_IP");
+    if (!advertisedIp.isEmpty() && !oscIp.fromString(advertisedIp)) {
+      continue;
+    }
+
+    discoveredTargetIp_ = oscIp;
+    discoveredTargetPort_ = oscPort;
+    return true;
+  }
+  return false;
+}
+
+bool OscForgeImpl::emitOscPacket(const uint8_t* packet, size_t packetLength) {
+  if (!udpInitialized_ || WiFi.status() != WL_CONNECTED || packet == nullptr ||
+      packetLength == 0U) {
+    return false;
+  }
+
+  int started = 0;
+  if (config_.transportMode == OscForge::TransportMode::DirectUdp) {
+    if (config_.remoteHost.isEmpty() || config_.remotePort == 0U) {
+      return false;
+    }
+    started = udp_.beginPacket(config_.remoteHost.c_str(), config_.remotePort);
+  } else {
+    if (discoveredTargetPort_ == 0U) {
+      return false;
+    }
+    started = udp_.beginPacket(discoveredTargetIp_, discoveredTargetPort_);
+  }
+
+  if (started == 0 || udp_.write(packet, packetLength) != packetLength) {
+    udp_.stop();
+    udpInitialized_ = false;
+    return false;
+  }
+  return udp_.endPacket() == 1;
+}
+
+bool OscForgeImpl::sendOscMessage(const char* oscPath, const char* typeTag,
+                                  const uint8_t* payload, size_t payloadLength) {
+  if (oscPath == nullptr || typeTag == nullptr || oscPath[0] != '/') {
+    return false;
+  }
+
+  std::vector<uint8_t> packet;
+  packet.reserve(strlen(oscPath) + strlen(typeTag) + payloadLength + 12U);
+  appendPaddedString(&packet, oscPath);
+  const String typeTags = String(",") + typeTag;
+  appendPaddedString(&packet, typeTags.c_str());
+  if (payloadLength > 0U) {
+    packet.insert(packet.end(), payload, payload + payloadLength);
+  }
+  if (packet.size() > kMaxOscPacketSize) {
+    return false;
+  }
+  return emitOscPacket(packet.data(), packet.size());
+}
+
+bool OscForgeImpl::parseOscPacket(const uint8_t* packet, size_t packetLength) {
+  if (packet == nullptr || packetLength < 8U) {
+    return false;
+  }
+
+  size_t offset = 0U;
+  String address;
+  String typeTags;
+  if (!readPaddedString(packet, packetLength, &offset, &address) ||
+      !readPaddedString(packet, packetLength, &offset, &typeTags) ||
+      !address.startsWith("/") || !typeTags.startsWith(",") ||
+      typeTags.length() < 2U) {
+    return false;
+  }
+
+  OscForge::OscType expectedType = OscForge::OscType::Float;
+  switch (typeTags[1]) {
+    case 'i': {
+      if (offset + 4U > packetLength) {
+        return false;
+      }
+      expectedType = OscForge::OscType::Int32;
+      if (!findNode(address.c_str(), expectedType) || intReceiveCallback_ == nullptr) {
+        return false;
+      }
+      const int32_t value = static_cast<int32_t>(readBigEndianUint32(packet + offset));
+      intReceiveCallback_(address.c_str(), value);
+      return true;
+    }
+    case 'f': {
+      if (offset + 4U > packetLength) {
+        return false;
+      }
+      expectedType = OscForge::OscType::Float;
+      if (!findNode(address.c_str(), expectedType) || floatReceiveCallback_ == nullptr) {
+        return false;
+      }
+      const uint32_t encoded = readBigEndianUint32(packet + offset);
+      float value = 0.0F;
+      memcpy(&value, &encoded, sizeof(value));
+      floatReceiveCallback_(address.c_str(), value);
+      return true;
+    }
+    case 's': {
+      expectedType = OscForge::OscType::String;
+      if (!findNode(address.c_str(), expectedType) || stringReceiveCallback_ == nullptr) {
+        return false;
+      }
+      String value;
+      if (!readPaddedString(packet, packetLength, &offset, &value)) {
+        return false;
+      }
+      stringReceiveCallback_(address.c_str(), value.c_str());
+      return true;
+    }
+    case 'T':
+      expectedType = OscForge::OscType::Boolean;
+      if (!findNode(address.c_str(), expectedType) || boolReceiveCallback_ == nullptr) {
+        return false;
+      }
+      boolReceiveCallback_(address.c_str(), true);
+      return true;
+    case 'F':
+      expectedType = OscForge::OscType::Boolean;
+      if (!findNode(address.c_str(), expectedType) || boolReceiveCallback_ == nullptr) {
+        return false;
+      }
+      boolReceiveCallback_(address.c_str(), false);
+      return true;
+    default:
+      return false;
+  }
+}
+
+void OscForgeImpl::handleOscQueryHttp() {
+  if (!oscQueryServer_) {
+    return;
+  }
+
+  WiFiClient client = oscQueryServer_->available();
+  if (!client) {
+    return;
+  }
+
+  client.setTimeout(100U);
+  const String requestLine = client.readStringUntil('\r');
+  client.readStringUntil('\n');
+  while (client.connected()) {
+    String headerLine = client.readStringUntil('\n');
+    headerLine.trim();
+    if (headerLine.isEmpty()) {
+      break;
+    }
+  }
+
+  const int targetStart = requestLine.indexOf(' ') + 1;
+  const int targetEnd = requestLine.indexOf(' ', targetStart);
+  if (!requestLine.startsWith("GET ") || targetStart <= 0 || targetEnd <= targetStart) {
+    client.print(
+        "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    client.stop();
+    return;
+  }
+
+  const String requestTarget = requestLine.substring(targetStart, targetEnd);
+  const int queryIndex = requestTarget.indexOf('?');
+  const String path =
+      normalizeOscPath(queryIndex < 0 ? requestTarget : requestTarget.substring(0, queryIndex));
+  const String query =
+      queryIndex < 0 ? String() : requestTarget.substring(queryIndex + 1);
+
+  bool hostInfoRequested = false;
+  int queryOffset = 0;
+  while (queryOffset <= static_cast<int>(query.length())) {
+    int nextSeparator = query.indexOf('&', queryOffset);
+    if (nextSeparator < 0) {
+      nextSeparator = query.length();
+    }
+    const String argument = query.substring(queryOffset, nextSeparator);
+    const int valueSeparator = argument.indexOf('=');
+    const String argumentName =
+        valueSeparator < 0 ? argument : argument.substring(0, valueSeparator);
+    if (argumentName == "HOST_INFO") {
+      hostInfoRequested = true;
+      break;
+    }
+    if (nextSeparator >= static_cast<int>(query.length())) {
+      break;
+    }
+    queryOffset = nextSeparator + 1;
+  }
+
+  String body;
+  int statusCode = 200;
+  const char* statusText = "OK";
+  if (hostInfoRequested) {
+    body = String("{\"NAME\":\"") + escapeJson(config_.deviceName) +
+           "\",\"OSC_IP\":\"" + WiFi.localIP().toString() +
+           "\",\"OSC_PORT\":" + String(config_.localPort) +
+           ",\"OSC_TRANSPORT\":\"UDP\",\"EXTENSIONS\":{"
+           "\"ACCESS\":true,\"DESCRIPTION\":true,\"TYPE\":true}}";
+  } else if (!query.isEmpty()) {
+    statusCode = 400;
+    statusText = "Bad Request";
+    body = "{\"ERROR\":\"unsupported query\"}";
+  } else {
+    body = buildOscQueryJson(path);
+  }
+
+  if (body.isEmpty()) {
+    statusCode = 404;
+    statusText = "Not Found";
+    body = "{\"ERROR\":\"not found\"}";
+  }
+
+  client.printf("HTTP/1.1 %d %s\r\n", statusCode, statusText);
+  client.print(
+      "Content-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\n"
+      "Connection: close\r\nContent-Length: ");
+  client.print(body.length());
+  client.print("\r\n\r\n");
+  client.print(body);
+  client.stop();
+}
+
+String OscForgeImpl::buildOscQueryJson(const String& path) const {
+  if (path == "/") {
+    return buildOscQueryNodeJson(path);
+  }
+
+  const String prefix = path + "/";
+  const auto found = std::find_if(
+      nodes_.begin(), nodes_.end(), [&path, &prefix](const OscNode& node) {
+        return node.path == path || node.path.startsWith(prefix);
+      });
+  return found == nodes_.end() ? String() : buildOscQueryNodeJson(path);
+}
+
+String OscForgeImpl::buildOscQueryNodeJson(const String& path) const {
+  const OscNode* exactNode = nullptr;
+  std::vector<String> childNames;
+  const String prefix = path == "/" ? String("/") : path + "/";
+
+  for (const OscNode& node : nodes_) {
+    if (node.path == path) {
+      exactNode = &node;
+      continue;
+    }
+    if (!node.path.startsWith(prefix)) {
+      continue;
+    }
+
+    const String remainder = node.path.substring(prefix.length());
+    const int separatorIndex = remainder.indexOf('/');
+    const String child =
+        separatorIndex < 0 ? remainder : remainder.substring(0, separatorIndex);
+    if (!child.isEmpty() &&
+        std::find(childNames.begin(), childNames.end(), child) == childNames.end()) {
+      childNames.push_back(child);
+    }
+  }
+
+  String json = String("{\"FULL_PATH\":\"") + escapeJson(path) + "\"";
+  if (exactNode != nullptr) {
+    json += String(",\"DESCRIPTION\":\"") + escapeJson(exactNode->description) + "\"";
+    json += String(",\"TYPE\":\"") + oscQueryTypeTag(exactNode->type) + "\"";
+    json += ",\"ACCESS\":3";
+  }
+  if (!childNames.empty()) {
+    json += ",\"CONTENTS\":{";
+    for (size_t index = 0; index < childNames.size(); ++index) {
+      if (index > 0U) {
+        json += ',';
+      }
+      const String childPath =
+          path == "/" ? String("/") + childNames[index] : path + "/" + childNames[index];
+      json += String("\"") + escapeJson(childNames[index]) + "\":" +
+              buildOscQueryNodeJson(childPath);
+    }
+    json += '}';
+  }
+  json += '}';
+  return json;
+}
+
+const OscForgeImpl::OscNode* OscForgeImpl::findNode(
+    const char* oscPath, OscForge::OscType type) const {
+  if (oscPath == nullptr) {
+    return nullptr;
+  }
+  const auto found = std::find_if(
+      nodes_.begin(), nodes_.end(), [oscPath, type](const OscNode& node) {
+        return node.path == oscPath && node.type == type;
+      });
+  return found == nodes_.end() ? nullptr : &(*found);
 }
 
 bool OscForgeImpl::sendPacketMessage(const oscforge_OscForgePacket& packet) {
