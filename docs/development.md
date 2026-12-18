@@ -51,7 +51,8 @@ dotnet test desktop/OscForge.Usb.Tests
 The separate `seeed_xiao_esp32c3_vector3_test` environment sends
 `/oscforge/vector3` with `0.125, 0.5, -0.75` once per second using the network
 configuration already stored on the device. It does not save or change that
-configuration. The generic firmware remains the default build target.
+configuration. It prints a status line only while no USB host is synced, and ends
+each line with NUL so the desktop app or serial client can still connect. The generic firmware remains the default build target.
 
 ```bash
 uv run platformio run -e seeed_xiao_esp32c3_vector3_test \
@@ -65,9 +66,10 @@ than avatar movement.
 
 ## PC relay hardware check
 
-Flash the generic firmware, configure the ESP32 for Direct UDP to the
-receiver below, and add a digital input or analog binding with a diagnostic
-path such as `/oscforge/relay_test` (not a movement parameter). Run the
+Flash the Vector3 smoke-test firmware above for a steady value stream (or the
+generic firmware with a digital input or analog binding on a diagnostic path
+such as `/oscforge/relay_test`, not a movement parameter), and configure the
+ESP32 for Direct UDP to the receiver below. Run the
 receiver on the PC (`--ip` is the PC's LAN address) and set the desktop relay
 target to that address and the receiver's UDP port (`19000` by default):
 

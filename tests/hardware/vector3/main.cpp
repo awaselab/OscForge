@@ -25,6 +25,11 @@ void loop() {
   if (now - lastSentMs >= kSendIntervalMs) {
     lastSentMs = now;
     const bool sent = oscForge.sendVector3(kVector3Path, 0.125F, 0.5F, -0.75F);
-    Serial.printf("Vector3 %s: 0.125, 0.5, -0.75\n", sent ? "sent" : "not sent");
+    // Text shares the USB protocol stream. Stay quiet while a host is synced, and end the
+    // line with NUL so a host that is just connecting discards it as one frame.
+    if (oscForge.mode() == OscForge::OperationMode::Standalone) {
+      Serial.printf("Vector3 %s: 0.125, 0.5, -0.75\n", sent ? "sent" : "not sent");
+      Serial.write(static_cast<uint8_t>(0));
+    }
   }
 }
