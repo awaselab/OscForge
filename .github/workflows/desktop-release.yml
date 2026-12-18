@@ -51,14 +51,23 @@ jobs:
           dotnet-version: '11.0.x'
 
       - name: Test USB library
-        run: dotnet test desktop/OscForge.Usb.Tests/OscForge.Usb.Tests.csproj -c Release
+        run: dotnet test desktop/OscForge.Usb.Tests/OscForge.Usb.Tests.csproj -c Release -p:JsonSerializerIsReflectionEnabledByDefault=false
 
-      - name: Publish self-contained app
+      - name: Publish Native AOT app
         shell: bash
         run: |
           dotnet publish desktop/OscForge.Desktop/OscForge.Desktop.csproj \
-            -c Release -r "$RID" --self-contained \
+            -c Release -r "$RID" --self-contained -p:PublishAot=true -warnaserror:IL2026,IL3050 \
             -p:Version="$APP_VERSION" --output "$PUBLISH_DIR"
+
+      - name: Separate debug symbols from the distribution
+        shell: pwsh
+        run: |
+          $symbols = Join-Path $env:RUNNER_TEMP 'oscforge-symbols'
+          [IO.Directory]::CreateDirectory($symbols) | Out-Null
+          Get-ChildItem -LiteralPath $env:PUBLISH_DIR |
+            Where-Object { $_.Extension -in '.pdb', '.dSYM' } |
+            Move-Item -Destination $symbols
 
       - name: Package Windows
         if: runner.os == 'Windows'
@@ -81,21 +90,13 @@ jobs:
           resources="$app/Contents/Resources"
           mkdir -p "$resources" "$DIST_DIR"
           ditto "$PUBLISH_DIR" "$macos"
-          # Keep managed files as resources. .NET resolves native libraries next to the executable
-          # and next to the managed entry assembly, so both directories need the runtime paths.
-          shopt -s dotglob
+          shopt -s dotglob nullglob
           for path in "$macos"/*; do
             name="${path##*/}"
             case "$name" in
               OscForge.Desktop) ;;
-              *.dylib)
-                codesign --force --sign - "$path"
-                ln -s "../MacOS/$name" "$resources/$name"
-                ;;
-              *)
-                mv "$path" "$resources/"
-                ln -s "../Resources/$name" "$path"
-                ;;
+              *.dylib) codesign --force --sign - "$path" ;;
+              *) mv "$path" "$resources/" ;;
             esac
           done
           bundle_version="${APP_VERSION%%-*}"
@@ -131,6 +132,13 @@ jobs:
           path: ${{ env.DIST_DIR }}/OscForge-Desktop-${{ matrix.rid }}.zip
           if-no-files-found: error
           compression-level: 0
+
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OscForge-Symbols-${{ matrix.rid }}
+          path: ${{ runner.temp }}/oscforge-symbols/
+          if-no-files-found: error
 
   release:
     name: Create draft desktop release

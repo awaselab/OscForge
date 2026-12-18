@@ -160,7 +160,8 @@ the app and unplug the USB data connection once the ESP32 has another power sour
 The desktop app does not send OSC or run in the background.
 
 Download the ZIP for your computer from [GitHub Releases](https://github.com/awaselab/OscForge/releases)
-when a desktop release is available. These packages include the .NET runtime:
+when a desktop release is available. These Native AOT packages do not require
+a separate .NET runtime install:
 
 - **Windows x64:** Extract `OscForge-Desktop-win-x64.zip` and run
   `OscForge.Desktop.exe` from the extracted folder.
@@ -216,22 +217,27 @@ reply in time. Configuration writes and monitor mode changes are not retried.
 If a save times out, reconnect and read the settings before retrying: the device
 may already have applied the write.
 
-To publish a self-contained executable and its supporting files locally:
+To publish a Native AOT executable locally, install the platform's native
+toolchain (Visual Studio Build Tools with **Desktop development with C++** on
+Windows or the Xcode command line tools on macOS). Run the command on the
+target OS:
 
 ```bash
-dotnet publish desktop/OscForge.Desktop -c Release -r win-x64 --self-contained
-dotnet publish desktop/OscForge.Desktop -c Release -r osx-arm64 --self-contained
+dotnet publish desktop/OscForge.Desktop -c Release -r win-x64 --self-contained -p:PublishAot=true
+dotnet publish desktop/OscForge.Desktop -c Release -r osx-arm64 --self-contained -p:PublishAot=true
 ```
 
-Keep the files in the generated `publish` directory together. Run
+Leave off `-p:PublishAot=true` for a non-AOT self-contained build. Keep the
+executable and native libraries in the generated `publish` directory together. Run
 `OscForge.Desktop.exe` on Windows or `./OscForge.Desktop` from the publish
 directory on macOS. Use `osx-x64` for an Intel Mac.
 
 #### Automated desktop packages
 
 Run **OscForge Desktop packages** manually from the Actions tab to test the
-packaging workflow. It runs the USB tests and uploads all three ZIPs as
-workflow artifacts without creating a release.
+packaging workflow. It runs the USB tests and uploads all three Native AOT ZIPs
+as workflow artifacts without creating a release. Debug symbols are uploaded
+as separate `OscForge-Symbols-*` artifacts and are not included in the release ZIPs.
 
 To prepare a release, tag a commit that contains the workflow and push the tag:
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Google.Protobuf;
 
 namespace Oscforge.Usb;
@@ -24,17 +25,17 @@ public sealed record ProfilePin(
     bool Strapping,
     bool CanAnalogInput);
 
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
+    PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(ProfileBoard))]
+internal sealed partial class ProfileJsonContext : JsonSerializerContext;
+
 public static class DeviceProfileCodec
 {
     public const int FormatVersion = 1;
     private const int MaximumProfileBytes = 1_048_576;
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        PropertyNameCaseInsensitive = true
-    };
 
     public static string Serialize(BoardInfoResponse board, DeviceConfig device, IoConfig io)
     {
@@ -52,11 +53,11 @@ public static class DeviceProfileCodec
         var root = new JsonObject
         {
             ["format_version"] = FormatVersion,
-            ["source_board"] = JsonSerializer.SerializeToNode(metadata, JsonOptions),
+            ["source_board"] = JsonSerializer.SerializeToNode(metadata, ProfileJsonContext.Default.ProfileBoard),
             ["device_config"] = JsonNode.Parse(JsonFormatter.Default.Format(device)),
             ["io_config"] = JsonNode.Parse(JsonFormatter.Default.Format(io))
         };
-        var json = root.ToJsonString(JsonOptions);
+        var json = root.ToJsonString(ProfileJsonContext.Default.Options);
         if (EncodingLength(json) > MaximumProfileBytes)
             throw new InvalidDataException("Profile is too large.");
         return json;
@@ -78,7 +79,7 @@ public static class DeviceProfileCodec
                 !version.TryGetInt32(out var formatVersion) || formatVersion != FormatVersion)
                 throw new InvalidDataException($"Unsupported profile format. Expected version {FormatVersion}.");
 
-            var board = root.GetProperty("source_board").Deserialize<ProfileBoard>(JsonOptions)
+            var board = root.GetProperty("source_board").Deserialize(ProfileJsonContext.Default.ProfileBoard)
                 ?? throw new InvalidDataException("Profile source board metadata is missing.");
             if (string.IsNullOrWhiteSpace(board.Name) || board.Pins is null)
                 throw new InvalidDataException("Profile source board metadata is invalid.");
