@@ -253,6 +253,11 @@ license requirements before publishing the draft. For macOS distribution, sign
 with Developer ID and [notarize the app](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 before publishing its ZIP.
 
+When changing a workflow's action versions, run `gh actions-lock` from the
+repository root (install the extension with `gh extension install github/gh-actions-lock`).
+Commit the workflow and regenerated [lockfile](.github/workflows/actions.lock)
+together. Use `gh actions-lock --verify` to check the pinned commits.
+
 ### OSCQuery test receiver
 
 On a computer on the same LAN as the ESP32, use its LAN IPv4 address:

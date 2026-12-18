@@ -43,10 +43,10 @@ jobs:
           printf 'APP_VERSION=%s\nPUBLISH_DIR=%s/oscforge-publish\nDIST_DIR=%s/oscforge-dist\n' \
             "$version" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '11.0.x'
 
@@ -126,7 +126,7 @@ jobs:
           ditto -c -k --keepParent "$app" "$DIST_DIR/OscForge-Desktop-$RID.zip"
 
       - name: Upload package
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: OscForge-Desktop-${{ matrix.rid }}
           path: ${{ env.DIST_DIR }}/OscForge-Desktop-${{ matrix.rid }}.zip
@@ -134,7 +134,7 @@ jobs:
           compression-level: 0
 
       - name: Upload debug symbols
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: OscForge-Symbols-${{ matrix.rid }}
           path: ${{ runner.temp }}/oscforge-symbols/
@@ -149,7 +149,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: OscForge-Desktop-*
           path: dist
