@@ -14,6 +14,8 @@ internal interface IUsbLink : IDisposable
 
 public sealed class UsbSession : IAsyncDisposable
 {
+    private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(2);
+
     private sealed class SerialLink(SerialPort port) : IUsbLink
     {
         public int Read(byte[] buffer)
@@ -25,16 +27,19 @@ public sealed class UsbSession : IAsyncDisposable
         public void Dispose() => port.Dispose();
     }
 
-    private sealed record Command(OscForgePacket Packet, Payload Expected, bool Mutating)
+    private sealed record Command(
+        OscForgePacket Packet, Payload Expected, bool Mutating, bool RetryOnTimeout)
     {
         public TaskCompletionSource<OscForgePacket> Reply { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Retried { get; set; }
     }
 
     private readonly Channel<Command> commands = Channel.CreateUnbounded<Command>();
     private readonly Channel<OscBundle> values = Channel.CreateBounded<OscBundle>(
         new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest, SingleWriter = true });
     private readonly CancellationTokenSource stop = new();
+    private readonly TimeSpan requestTimeout;
     private readonly Task worker;
     private int invalidFrames;
     public int InvalidFrames => Volatile.Read(ref invalidFrames);
@@ -72,7 +77,11 @@ public sealed class UsbSession : IAsyncDisposable
         }
     });
 
-    internal UsbSession(IUsbLink link) => worker = Task.Run(() => Run(link));
+    internal UsbSession(IUsbLink link, TimeSpan? requestTimeout = null)
+    {
+        this.requestTimeout = requestTimeout ?? DefaultRequestTimeout;
+        worker = Task.Run(() => Run(link));
+    }
 
     public async Task<SyncResponse> SetMonitoringAsync(bool enabled)
     {
@@ -89,14 +98,16 @@ public sealed class UsbSession : IAsyncDisposable
     }
 
     public async Task<ConfigGetResponse> GetConfigAsync() =>
-        (await Request(new() { ConfigGetReq = new() { IncludeSensitive = true } }, Payload.ConfigGetResp))
+        (await Request(new() { ConfigGetReq = new() { IncludeSensitive = true } }, Payload.ConfigGetResp,
+            retryOnTimeout: true))
         .ConfigGetResp;
 
     public async Task<BoardInfoResponse> GetBoardAsync() =>
-        (await Request(new() { BoardInfoReq = new() }, Payload.BoardInfoResp)).BoardInfoResp;
+        (await Request(new() { BoardInfoReq = new() }, Payload.BoardInfoResp, retryOnTimeout: true)).BoardInfoResp;
 
     public async Task<IoConfigGetResponse> GetIoAsync() =>
-        (await Request(new() { IoConfigGetReq = new() }, Payload.IoConfigGetResp)).IoConfigGetResp;
+        (await Request(new() { IoConfigGetReq = new() }, Payload.IoConfigGetResp,
+            retryOnTimeout: true)).IoConfigGetResp;
 
     public async Task<ConfigSetResponse> SaveConfigAsync(DeviceConfig device, WifiConfig wifi) =>
         (await Request(new() { ConfigSetReq = new() { Device = device, Wifi = wifi, Persist = true } },
@@ -106,9 +117,10 @@ public sealed class UsbSession : IAsyncDisposable
         (await Request(new() { IoConfigSetReq = new() { Config = config, Persist = true } },
             Payload.IoConfigSetResp, mutating: true)).IoConfigSetResp;
 
-    private Task<OscForgePacket> Request(OscForgePacket packet, Payload expected, bool mutating = false)
+    private Task<OscForgePacket> Request(
+        OscForgePacket packet, Payload expected, bool mutating = false, bool retryOnTimeout = false)
     {
-        var command = new Command(packet, expected, mutating);
+        var command = new Command(packet, expected, mutating, retryOnTimeout);
         if (!commands.Writer.TryWrite(command))
             throw new IOException("USB session is closed.");
         return command.Reply.Task;
@@ -138,8 +150,14 @@ public sealed class UsbSession : IAsyncDisposable
             {
                 while (!stop.IsCancellationRequested)
                 {
-                    if (pending is not null && Stopwatch.GetElapsedTime(sentAt).TotalSeconds >= 2)
-                        throw new TimeoutException($"Timed out waiting for {pending.Expected}.");
+                    if (pending is not null && Stopwatch.GetElapsedTime(sentAt) >= requestTimeout)
+                    {
+                        if (!pending.RetryOnTimeout || pending.Retried)
+                            throw new TimeoutException($"Timed out waiting for {pending.Expected}.");
+                        pending.Retried = true;
+                        sentAt = Stopwatch.GetTimestamp();
+                        Send(pending.Packet);
+                    }
                     if (monitoring && Stopwatch.GetElapsedTime(lastPing).TotalSeconds >= 1)
                     {
                         if (expectedPong.HasValue)

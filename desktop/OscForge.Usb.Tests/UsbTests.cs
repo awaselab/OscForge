@@ -56,11 +56,58 @@ public sealed class UsbTests
     public async Task AnUnacknowledgedWriteIsNotRetriedAndClosesTheSession()
     {
         var link = new FakeLink { DropWrites = true };
-        var usb = new UsbSession(link);
+        var usb = new UsbSession(link, TimeSpan.FromMilliseconds(50));
         var error = await Assert.ThrowsAsync<IOException>(() => usb.SaveIoAsync(new IoConfig()));
         Assert.Contains("may have been applied", error.Message);
         Assert.Single(link.Sent);
         await Assert.ThrowsAsync<IOException>(() => usb.GetBoardAsync());
+        await Assert.ThrowsAsync<TimeoutException>(() => usb.DisposeAsync().AsTask());
+    }
+
+    [Fact]
+    public async Task ReadRequestsAreRetriedOnceAfterTimeout()
+    {
+        var link = new FakeLink
+        {
+            DropFirstReplyFor =
+            [
+                Payload.BoardInfoReq,
+                Payload.ConfigGetReq,
+                Payload.IoConfigGetReq
+            ]
+        };
+        await using var usb = new UsbSession(link, TimeSpan.FromMilliseconds(50));
+
+        Assert.Equal("test board", (await usb.GetBoardAsync()).Board);
+        Assert.True((await usb.GetConfigAsync()).Ok);
+        Assert.True((await usb.GetIoAsync()).Ok);
+
+        Assert.Equal(2, link.Sent.Count(packet => packet.PayloadCase == Payload.BoardInfoReq));
+        Assert.Equal(2, link.Sent.Count(packet => packet.PayloadCase == Payload.ConfigGetReq));
+        Assert.Equal(2, link.Sent.Count(packet => packet.PayloadCase == Payload.IoConfigGetReq));
+    }
+
+    [Fact]
+    public async Task ReadRequestStopsAfterItsSingleRetryAlsoTimesOut()
+    {
+        var link = new FakeLink { DropEveryReplyFor = [Payload.BoardInfoReq] };
+        var usb = new UsbSession(link, TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => usb.GetBoardAsync());
+
+        Assert.Equal(2, link.Sent.Count(packet => packet.PayloadCase == Payload.BoardInfoReq));
+        await Assert.ThrowsAsync<TimeoutException>(() => usb.DisposeAsync().AsTask());
+    }
+
+    [Fact]
+    public async Task MonitoringRequestIsNotRetriedAfterTimeout()
+    {
+        var link = new FakeLink { DropEveryReplyFor = [Payload.SyncReq] };
+        var usb = new UsbSession(link, TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => usb.SetMonitoringAsync(true));
+
+        Assert.Single(link.Sent);
         await Assert.ThrowsAsync<TimeoutException>(() => usb.DisposeAsync().AsTask());
     }
 
@@ -86,9 +133,12 @@ public sealed class UsbTests
     private sealed class FakeLink : IUsbLink
     {
         private readonly Queue<byte> replies = new();
+        private readonly Dictionary<Payload, int> requestCounts = [];
         public ConcurrentQueue<OscForgePacket> Sent { get; } = new();
         public bool DropWrites { get; init; }
         public bool DropPong { get; init; }
+        public HashSet<Payload> DropFirstReplyFor { get; init; } = [];
+        public HashSet<Payload> DropEveryReplyFor { get; init; } = [];
 
         public int Read(byte[] buffer)
         {
@@ -105,10 +155,21 @@ public sealed class UsbTests
         {
             var request = Feed(new UsbFrame(), buffer)!;
             Sent.Enqueue(request);
+            var requestCount = requestCounts.GetValueOrDefault(request.PayloadCase);
+            requestCounts[request.PayloadCase] = requestCount + 1;
+            if (DropEveryReplyFor.Contains(request.PayloadCase) ||
+                (DropFirstReplyFor.Contains(request.PayloadCase) && requestCount == 0))
+                return;
             switch (request.PayloadCase)
             {
                 case Payload.BoardInfoReq:
                     Reply(new() { BoardInfoResp = new() { Board = "test board" } });
+                    break;
+                case Payload.ConfigGetReq:
+                    Reply(new() { ConfigGetResp = new() { Ok = true } });
+                    break;
+                case Payload.IoConfigGetReq:
+                    Reply(new() { IoConfigGetResp = new() { Ok = true } });
                     break;
                 case Payload.SyncReq:
                     Reply(new()
