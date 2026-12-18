@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Google.Protobuf;
 using Oscforge.Usb;
@@ -43,6 +44,18 @@ public sealed class GpioBindingRow(IoBinding binding) : INotifyPropertyChanged
     }
 
     public string? InputError { get; set; }
+    public string? ValidationError { get; private set; }
+    public bool HasValidationError => ValidationError is not null;
+
+    public void SetValidationError(string? error)
+    {
+        if (ValidationError == error)
+            return;
+        ValidationError = error;
+        OnPropertyChanged(nameof(ValidationError));
+        OnPropertyChanged(nameof(HasValidationError));
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
     public void Refresh() => OnPropertyChanged(nameof(Summary));
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
@@ -70,6 +83,7 @@ public sealed partial class MainWindow : Window
     private bool loadingEditor;
     private bool updatingPins;
     private bool ioLoaded;
+    private bool deviceConfigLoaded;
     private string? editorInputError;
 
     public MainWindow()
@@ -195,6 +209,7 @@ public sealed partial class MainWindow : Window
         gpioRows.Clear();
         GpioBindings.SelectedIndex = -1;
         ioLoaded = false;
+        deviceConfigLoaded = false;
         SaveNetworkButton.IsEnabled = false;
         SaveIoButton.IsEnabled = false;
         BoardPins.ItemsSource = null;
@@ -240,25 +255,16 @@ public sealed partial class MainWindow : Window
         SubnetMask.Text = wifi.SubnetMask;
         Gateway.Text = wifi.Gateway;
         SaveNetworkButton.IsEnabled = true;
+        deviceConfigLoaded = true;
         Status.Text = "Network settings read.";
     });
 
     private async void SaveNetwork(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
         var link = Connected();
-        if (Transport.SelectedIndex is not (0 or 1))
-            throw new InvalidDataException("Select a supported OSC transport.");
         if (mode != Mode.ModeStandalone)
             throw new InvalidDataException("Stop the monitor before saving network settings.");
-        var device = new DeviceConfig
-        {
-            DeviceName = Field(DeviceName, "Device name", 31),
-            TransportMode = (TransportMode)Transport.SelectedIndex,
-            OscQueryServiceName = Field(ServiceName, "OSCQuery service name", 63),
-            OscTargetHost = Field(TargetHost, "VRChat host", 63),
-            OscTargetPort = PortNumber(TargetPort, "Target port"),
-            OscLocalPort = PortNumber(LocalPort, "Local OSC port")
-        };
+        var device = ReadDeviceEditor();
         var wifi = new WifiConfig
         {
             Ssid = Field(Ssid, "Wi-Fi SSID", 31),
@@ -273,36 +279,51 @@ public sealed partial class MainWindow : Window
             throw new InvalidDataException("Static IP, subnet mask, and gateway must be IPv4 addresses.");
         var response = await link.SaveConfigAsync(device, wifi);
         EnsureSaved(response.Ok, response.Message);
+        deviceConfigLoaded = true;
         Status.Text = "Network settings saved.";
     });
 
-    private async void ReadIo(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    private DeviceConfig ReadDeviceEditor()
     {
-        var response = await Connected().GetIoAsync();
-        EnsureOk(response.Ok, response.Message);
-        var config = response.Config ?? throw new InvalidDataException("GPIO configuration is missing.");
-        bindings.Clear();
-        gpioRows.Clear();
-        foreach (var binding in config.Bindings)
-            AddBindingRow(binding.Clone());
-        ioLoaded = true;
-        if (bindings.Count > 0)
-            GpioBindings.SelectedIndex = 0;
-        else
-            ClearEditor();
-        SaveIoButton.IsEnabled = true;
-        UpdateBindingActions();
-        Status.Text = $"GPIO bindings read ({bindings.Count}).";
-    });
+        if (Transport.SelectedIndex is not (0 or 1))
+            throw new InvalidDataException("Select a supported OSC transport.");
+        return new DeviceConfig
+        {
+            DeviceName = Field(DeviceName, "Device name", 31),
+            TransportMode = (TransportMode)Transport.SelectedIndex,
+            OscQueryServiceName = Field(ServiceName, "OSCQuery service name", 63),
+            OscTargetHost = Field(TargetHost, "VRChat host", 63),
+            OscTargetPort = PortNumber(TargetPort, "Target port"),
+            OscLocalPort = PortNumber(LocalPort, "Local OSC port")
+        };
+    }
 
-    private async void SaveIo(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    private void ApplyDeviceConfig(DeviceConfig device)
+    {
+        DeviceName.Text = device.DeviceName;
+        Transport.SelectedIndex = Enum.IsDefined(device.TransportMode) ? (int)device.TransportMode : -1;
+        ServiceName.Text = device.OscQueryServiceName;
+        TargetHost.Text = device.OscTargetHost;
+        TargetPort.Text = device.OscTargetPort.ToString(CultureInfo.InvariantCulture);
+        LocalPort.Text = device.OscLocalPort.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private IoConfig BuildIoConfig()
     {
         StoreEditor();
         var info = board ?? throw new InvalidDataException("Board capabilities are not available.");
         if (bindings.Count > info.MaxBindings)
             throw new InvalidDataException($"This board supports at most {info.MaxBindings} bindings.");
-        var invalidInput = gpioRows.Select((row, index) => (row, index))
-            .FirstOrDefault(item => item.row.InputError is not null, (null!, -1)).index;
+
+        RefreshAllBindingValidation();
+        var invalidInput = -1;
+        for (var index = 0; index < gpioRows.Count; index++)
+        {
+            if (gpioRows[index].InputError is null)
+                continue;
+            invalidInput = index;
+            break;
+        }
         if (invalidInput >= 0)
         {
             GpioBindings.SelectedIndex = invalidInput;
@@ -321,9 +342,137 @@ public sealed partial class MainWindow : Window
         }
         var config = new IoConfig { SchemaVersion = GpioBindingRules.SchemaVersion(bindings) };
         config.Bindings.Add(bindings);
+        return config;
+    }
+
+    private static FilePickerFileType ProfileFileType() =>
+        new("OscForge profile") { Patterns = ["*.oscforge.json", "*.json"] };
+
+    private static async Task<string> ReadLimitedAsync(Stream stream, int maximumBytes)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        while (true)
+        {
+            var read = await stream.ReadAsync(chunk);
+            if (read == 0)
+                break;
+            if (buffer.Length + read > maximumBytes)
+                throw new InvalidDataException("Profile is too large.");
+            await buffer.WriteAsync(chunk.AsMemory(0, read));
+        }
+        try { return new UTF8Encoding(false, true).GetString(buffer.GetBuffer(), 0, (int)buffer.Length); }
+        catch (DecoderFallbackException ex)
+        {
+            throw new InvalidDataException("Profile must be UTF-8 encoded.", ex);
+        }
+    }
+
+    private async void ReadIo(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        var response = await Connected().GetIoAsync();
+        EnsureOk(response.Ok, response.Message);
+        var config = response.Config ?? throw new InvalidDataException("GPIO configuration is missing.");
+        bindings.Clear();
+        gpioRows.Clear();
+        foreach (var binding in config.Bindings)
+            AddBindingRow(binding.Clone());
+        ioLoaded = true;
+        RefreshAllBindingValidation();
+        if (bindings.Count > 0)
+            GpioBindings.SelectedIndex = 0;
+        else
+            ClearEditor();
+        SaveIoButton.IsEnabled = true;
+        UpdateBindingActions();
+        Status.Text = $"GPIO bindings read ({bindings.Count}).";
+    });
+
+    private async void SaveIo(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        var config = BuildIoConfig();
         var response = await Connected().SaveIoAsync(config);
         EnsureSaved(response.Ok, response.Message);
         Status.Text = $"GPIO settings saved (schema {config.SchemaVersion}).";
+    });
+
+    private async void ExportProfile(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        var info = board ?? throw new InvalidDataException("Connect to a board before exporting a profile.");
+        if (!deviceConfigLoaded || !ioLoaded)
+            throw new InvalidDataException("Read or import device settings and read GPIO settings before exporting a profile.");
+        var device = ReadDeviceEditor();
+        var io = BuildIoConfig();
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export OscForge profile",
+            SuggestedFileName = "oscforge-profile.oscforge.json",
+            DefaultExtension = "json",
+            FileTypeChoices = [ProfileFileType()]
+        });
+        if (file is null)
+            return;
+        await using var stream = await file.OpenWriteAsync();
+        await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        await writer.WriteAsync(DeviceProfileCodec.Serialize(info, device, io));
+        Status.Text = "Profile exported. Wi-Fi SSID and password are not included.";
+    });
+
+    private async void ImportProfileReplace(object? sender, RoutedEventArgs e) =>
+        await ImportProfileAsync(appendBindings: false);
+
+    private async void ImportProfileAppend(object? sender, RoutedEventArgs e) =>
+        await ImportProfileAsync(appendBindings: true);
+
+    private async Task ImportProfileAsync(bool appendBindings) => await RunAsync(async () =>
+    {
+        var info = board ?? throw new InvalidDataException("Connect to a board before importing a profile.");
+        if (appendBindings && !ioLoaded)
+            throw new InvalidDataException("Read the current GPIO settings before adding imported bindings.");
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = appendBindings ? "Import GPIO bindings" : "Import OscForge profile",
+            AllowMultiple = false,
+            FileTypeFilter = [ProfileFileType()]
+        });
+        if (files.Count == 0)
+            return;
+        await using var stream = await files[0].OpenReadAsync();
+        var json = await ReadLimitedAsync(stream, 1_048_576);
+        var profile = DeviceProfileCodec.Deserialize(json);
+
+        if (!appendBindings)
+        {
+            ApplyDeviceConfig(profile.Device);
+            deviceConfigLoaded = true;
+        }
+
+        StoreEditor();
+        var existingBindings = appendBindings
+            ? bindings.Select(binding => binding.Clone()).ToArray()
+            : Array.Empty<IoBinding>();
+        bindings.Clear();
+        gpioRows.Clear();
+        foreach (var binding in existingBindings)
+            AddBindingRow(binding);
+        foreach (var binding in profile.Io.Bindings)
+            AddBindingRow(binding.Clone());
+        ioLoaded = true;
+        if (bindings.Count > 0)
+            GpioBindings.SelectedIndex = 0;
+        else
+            ClearEditor();
+        RefreshAllBindingValidation();
+        UpdateBindingActions();
+        var boardNote = string.Equals(profile.SourceBoard.Name, info.Board, StringComparison.Ordinal)
+            ? ""
+            : $" Source board was {profile.SourceBoard.Name}; validating for {info.Board}.";
+        var capacityNote = bindings.Count > info.MaxBindings
+            ? $" The current board supports at most {info.MaxBindings} bindings; remove extras before saving."
+            : "";
+        Status.Text = appendBindings
+            ? $"Imported GPIO bindings added to the editor. Review validation and save to apply.{boardNote}{capacityNote}"
+            : $"Profile loaded into the editor; nothing was saved to the device. Wi-Fi credentials were left unchanged.{boardNote}{capacityNote}";
     });
 
     private void AddBinding(object? sender, RoutedEventArgs e)
@@ -350,6 +499,65 @@ public sealed partial class MainWindow : Window
         GpioBindings.SelectedIndex = bindings.Count - 1;
         UpdateBindingActions();
         Status.Text = "Binding added. Configure it, then save to the device.";
+    }
+
+    private void AddButtonPreset(object? sender, RoutedEventArgs e) => AddBinding(sender, e);
+
+    private void AddAnalogPreset(object? sender, RoutedEventArgs e)
+    {
+        AddTemplate(new IoBinding
+        {
+            Mode = IoMode.AnalogInput,
+            ValueType = IoValueType.IoValueBool,
+            IntervalMs = 50,
+            OscPath = UniquePath("/input/analog")
+        });
+    }
+
+    private void AddEncoderPreset(object? sender, RoutedEventArgs e)
+    {
+        if (board is null || bindings.Count >= board.MaxBindings)
+            return;
+        var choices = GpioBindingRules.AvailablePins(board, IoMode.RotaryEncoder, bindings, null)
+            .Where(pin => pin.HasPull)
+            .OrderBy(pin => pin.Strapping)
+            .ToArray();
+        if (choices.Length < 2)
+        {
+            Status.Text = "Two unused input pins with pull resistors are required for an encoder.";
+            return;
+        }
+        AddTemplate(new IoBinding
+        {
+            Mode = IoMode.RotaryEncoder,
+            Pull = IoPull.Up,
+            ValueType = IoValueType.IoValueInt32,
+            EncoderStepsPerDetent = 4,
+            Pin = choices[0].Gpio,
+            EncoderPinB = choices[1].Gpio,
+            OscPath = UniquePath("/input/encoder")
+        });
+    }
+
+    private void AddTemplate(IoBinding binding)
+    {
+        if (board is null || bindings.Count >= board.MaxBindings)
+            return;
+        if (binding.Mode == IoMode.AnalogInput)
+        {
+            var pin = GpioBindingRules.AvailablePins(board, binding.Mode, bindings, null)
+                .OrderBy(candidate => candidate.Strapping).FirstOrDefault();
+            if (pin is null)
+            {
+                Status.Text = "No unused analog-capable GPIO pins are available.";
+                return;
+            }
+            binding.Pin = pin.Gpio;
+        }
+        AddBindingRow(binding);
+        GpioBindings.SelectedIndex = bindings.Count - 1;
+        UpdateBindingActions();
+        Status.Text = "Template added to the editor. Review it, then save to the device.";
     }
 
     private void DuplicateBinding(object? sender, RoutedEventArgs e)
@@ -394,6 +602,7 @@ public sealed partial class MainWindow : Window
             GpioBindings.SelectedIndex = Math.Min(index, bindings.Count - 1);
         else
             ClearEditor();
+        RefreshAllBindingValidation();
         UpdateBindingActions();
         Status.Text = "Binding removed. Save to apply the change to the device.";
     }
@@ -698,14 +907,29 @@ public sealed partial class MainWindow : Window
     {
         if (gpioRows[index].InputError is { } inputError)
         {
+            gpioRows[index].SetValidationError(inputError);
             BindingError.Text = inputError;
             BindingError.IsVisible = true;
             return;
         }
         var info = board;
         var error = info is null ? null : GpioBindingRules.Validate(bindings, info, index);
+        gpioRows[index].SetValidationError(error);
         BindingError.Text = error ?? "";
         BindingError.IsVisible = error is not null;
+    }
+
+    private void RefreshAllBindingValidation()
+    {
+        var info = board;
+        for (var index = 0; index < gpioRows.Count; index++)
+        {
+            var error = gpioRows[index].InputError ??
+                (info is null ? null : GpioBindingRules.Validate(bindings, info, index));
+            gpioRows[index].SetValidationError(error);
+        }
+        if (CurrentIndex is int selected)
+            ValidateCurrentBinding(selected);
     }
 
     private void UpdateBindingActions()
@@ -715,6 +939,12 @@ public sealed partial class MainWindow : Window
         DuplicateBindingButton.IsEnabled = ioLoaded && selected && bindings.Count < (board?.MaxBindings ?? 0);
         RemoveBindingButton.IsEnabled = ioLoaded && selected;
         SaveIoButton.IsEnabled = ioLoaded && session is not null && board is not null;
+        AddButtonTemplate.IsEnabled = ioLoaded && board is not null && bindings.Count < board.MaxBindings;
+        AddAnalogTemplate.IsEnabled = AddButtonTemplate.IsEnabled;
+        AddEncoderTemplate.IsEnabled = AddButtonTemplate.IsEnabled;
+        ExportProfileButton.IsEnabled = ioLoaded && deviceConfigLoaded && session is not null && board is not null;
+        ImportReplaceButton.IsEnabled = session is not null && board is not null;
+        ImportAppendButton.IsEnabled = ioLoaded && session is not null && board is not null;
     }
 
     private async void ToggleMonitor(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
@@ -819,7 +1049,7 @@ public sealed partial class MainWindow : Window
 
     private static bool IsOperationError(Exception ex) =>
         ex is IOException or InvalidDataException or TimeoutException or UnauthorizedAccessException or InvalidOperationException or
-            ArgumentException or InvalidJsonException;
+            ArgumentException or InvalidJsonException or System.Text.Json.JsonException or NotSupportedException;
 
     private async Task RunAsync(Func<Task> action)
     {

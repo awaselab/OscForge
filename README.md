@@ -174,12 +174,21 @@ dotnet test desktop/OscForge.Usb.Tests
    transferred over USB for editing, masked in the form, and not saved by the app.
 3. On **GPIO**, read the bindings first; saving replaces the full list. Add,
    duplicate, or remove entries, then choose a pin and mode from the form.
+   The Button, Analog, and Rotary encoder templates add a ready-to-edit binding.
    Pin choices are filtered using the connected board's capabilities, and
    boot-strapping pins are marked. The form only shows settings relevant to
    the selected mode and reports invalid values inline. Schema version is
    selected automatically based on whether analog inputs (v2) or rotary
    encoders (v3) are configured.
-4. On **Monitor**, click **Start monitor** to see the latest value per OSC address.
+4. After reading both Network and GPIO settings, use **Export profile** to
+   save an `.oscforge.json` file. It includes OSC/device settings, GPIO
+   bindings, and source-board capability metadata; Wi-Fi SSID and password are
+   never included. **Import profile (replace)** loads its device and GPIO
+   settings into the editor, while **Import GPIO (add)** appends only its
+   bindings to the already-read GPIO list. Imports are validated against the
+   currently connected board and are not written to the device until you click
+   **Save to device**. Incompatible GPIO rows are shown with validation errors.
+5. On **Monitor**, click **Start monitor** to see the latest value per OSC address.
    While monitoring, matching GPIO binding rows also show their latest value.
    With a Wi-Fi SSID configured, Hybrid mode leaves direct OSC enabled while
    mirroring values to USB. Stop the monitor before saving network settings.

@@ -67,23 +67,37 @@
             </TabItem>
 
             <TabItem Header="GPIO">
-                <Grid Margin="4,12,4,0" RowDefinitions="Auto,*" RowSpacing="10">
+                <Grid Margin="4,12,4,0" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="Read from device" Click="ReadIo" />
                         <Button x:Name="SaveIoButton" Content="Save to device" Click="SaveIo" IsEnabled="False" />
-                        <Button x:Name="AddBindingButton" Content="Add" Click="AddBinding" IsEnabled="False" />
+                        <Button x:Name="AddBindingButton" Content="Add binding" Click="AddBinding" IsEnabled="False" />
                         <Button x:Name="DuplicateBindingButton" Content="Duplicate" Click="DuplicateBinding" IsEnabled="False" />
                         <Button x:Name="RemoveBindingButton" Content="Remove" Click="RemoveBinding" IsEnabled="False" />
                     </StackPanel>
-                    <Grid Grid.Row="1" ColumnDefinitions="220,*" ColumnSpacing="12">
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ExportProfileButton" Content="Export profile…" Click="ExportProfile" IsEnabled="False" />
+                        <Button x:Name="ImportReplaceButton" Content="Import profile (replace)…" Click="ImportProfileReplace" IsEnabled="False" />
+                        <Button x:Name="ImportAppendButton" Content="Import GPIO (add)…" Click="ImportProfileAppend" IsEnabled="False" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Templates:" VerticalAlignment="Center" />
+                        <Button x:Name="AddButtonTemplate" Content="Button" Click="AddButtonPreset" IsEnabled="False" />
+                        <Button x:Name="AddAnalogTemplate" Content="Analog" Click="AddAnalogPreset" IsEnabled="False" />
+                        <Button x:Name="AddEncoderTemplate" Content="Rotary encoder" Click="AddEncoderPreset" IsEnabled="False" />
+                    </StackPanel>
+                    <Grid Grid.Row="3" ColumnDefinitions="220,*" ColumnSpacing="12">
                         <ListBox x:Name="GpioBindings" SelectionChanged="SelectBinding"
                                  AutomationProperties.Name="GPIO bindings">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="local:GpioBindingRow">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4">
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="4">
                                         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
                                         <TextBlock Grid.Column="1" Text="{Binding CurrentValue}" Opacity="0.75"
                                                    VerticalAlignment="Center" />
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding ValidationError}"
+                                                   Foreground="Red" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasValidationError}" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
