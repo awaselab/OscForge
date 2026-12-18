@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Development tooling for the OscForge embedded library."
 readme = "README.md"
 authors = [
-    { name = "yamachu", email = "yamachu.dev@gmail.com" }
+    { name = "yamachu" }
 ]
 requires-python = ">=3.12"
 
