@@ -172,29 +172,15 @@ dotnet test desktop/OscForge.Usb.Tests
 2. On **Network**, click **Read from device** to load Wi-Fi and OSC settings, then
    **Save to device** to apply and persist your edits. The Wi-Fi password is
    transferred over USB for editing, masked in the form, and not saved by the app.
-3. On **GPIO**, read the bindings, edit the Protobuf JSON, and save it to the
-   device. The board's supported pins appear below the editor. This editor uses
-   fields from [the protocol schema](proto/osc_forge.proto) rather than the
-   Python CLI's import format. For example, a digital input on GPIO 3 is:
-
-   ```json
-   {
-     "schemaVersion": 1,
-     "bindings": [
-       {
-         "pin": 3,
-         "mode": "IO_MODE_DIGITAL_INPUT",
-         "pull": "IO_PULL_UP",
-         "debounceMs": 20,
-         "oscPath": "/avatar/parameters/Button"
-       }
-     ]
-   }
-   ```
-
-   Use schema version 2 for analog inputs and 3 for rotary encoders. Saving
-   replaces the binding list, so keep any existing entries you still need.
+3. On **GPIO**, read the bindings first; saving replaces the full list. Add,
+   duplicate, or remove entries, then choose a pin and mode from the form.
+   Pin choices are filtered using the connected board's capabilities, and
+   boot-strapping pins are marked. The form only shows settings relevant to
+   the selected mode and reports invalid values inline. Schema version is
+   selected automatically based on whether analog inputs (v2) or rotary
+   encoders (v3) are configured.
 4. On **Monitor**, click **Start monitor** to see the latest value per OSC address.
+   While monitoring, matching GPIO binding rows also show their latest value.
    With a Wi-Fi SSID configured, Hybrid mode leaves direct OSC enabled while
    mirroring values to USB. Stop the monitor before saving network settings.
    Stopping the monitor or disconnecting normally restores Standalone mode;
