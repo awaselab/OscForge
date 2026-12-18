@@ -41,9 +41,14 @@ def decode_packet(frame: bytes, proto_module):
     return packet
 
 
-def read_frame(ser: serial.Serial) -> bytes:
+def read_frame(ser: serial.Serial, *, deadline: float | None = None) -> bytes:
     buffer = bytearray()
     while True:
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Timed out while waiting for a COBS frame.")
+            ser.timeout = remaining
         byte = ser.read(1)
         if not byte:
             raise TimeoutError("Timed out while waiting for a COBS frame.")
@@ -54,8 +59,8 @@ def read_frame(ser: serial.Serial) -> bytes:
         buffer.extend(byte)
 
 
-def read_packet(ser: serial.Serial, proto_module):
-    return decode_packet(read_frame(ser), proto_module)
+def read_packet(ser: serial.Serial, proto_module, *, deadline: float | None = None):
+    return decode_packet(read_frame(ser, deadline=deadline), proto_module)
 
 
 def print_packet(prefix: str, packet) -> None:
@@ -68,10 +73,7 @@ def send_handshake(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
     request.sync_req.client_version = args.client_version
     request.sync_req.request_usb_mode = not args.no_usb_mode
     ser.write(encode_packet(request))
-    response = read_packet(ser, proto)
-    if not response.HasField("sync_resp"):
-        raise DecodeError(f"Expected sync_resp, got {response.WhichOneof('payload')}")
-    print_packet("sync_resp", response)
+    expect_response(ser, proto, "sync_resp")
 
     if args.ping:
         time.sleep(args.ping_delay)
@@ -79,10 +81,7 @@ def send_handshake(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
         ping.sequence = 2
         ping.ping.timestamp = int(time.time() * 1000) & 0xFFFFFFFF
         ser.write(encode_packet(ping))
-        pong = read_packet(ser, proto)
-        if not pong.HasField("pong"):
-            raise DecodeError(f"Expected pong, got {pong.WhichOneof('payload')}")
-        print_packet("pong", pong)
+        expect_response(ser, proto, "pong")
 
 
 def send_config_get(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
@@ -91,10 +90,7 @@ def send_config_get(ser: serial.Serial, proto, args: argparse.Namespace) -> None
     request.config_get_req.include_sensitive = args.include_sensitive
     ser.write(encode_packet(request))
 
-    response = read_packet(ser, proto)
-    if not response.HasField("config_get_resp"):
-        raise DecodeError(f"Expected config_get_resp, got {response.WhichOneof('payload')}")
-    print_packet("config_get_resp", response)
+    expect_response(ser, proto, "config_get_resp")
 
 
 def load_config_json(path: Path) -> dict:
@@ -169,10 +165,9 @@ def send_config_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None
     request.config_set_req.wifi.gateway = _require_string(wifi, "gateway")
 
     ser.write(encode_packet(request))
-    response = read_packet(ser, proto)
-    if not response.HasField("config_set_resp"):
-        raise DecodeError(f"Expected config_set_resp, got {response.WhichOneof('payload')}")
-    print_packet("config_set_resp", response)
+    response = expect_response(ser, proto, "config_set_resp", mutating=True)
+    if not response.config_set_resp.ok:
+        raise ValueError(response.config_set_resp.message)
 
 
 IO_MODES = {
@@ -212,15 +207,40 @@ def _require_service_name(data: dict) -> str:
     return value
 
 
-def expect_response(ser: serial.Serial, proto, field: str):
-    response = read_packet(ser, proto)
-    # The device may stream OSC values in USB mode; skip them while waiting.
-    while response.HasField("osc_bundle"):
-        response = read_packet(ser, proto)
-    if not response.HasField(field):
-        raise DecodeError(f"Expected {field}, got {response.WhichOneof('payload')}")
-    print_packet(field, response)
-    return response
+def expect_response(ser: serial.Serial, proto, field: str, *, mutating: bool = False):
+    timeout = ser.timeout
+    deadline = None if timeout is None else time.monotonic() + timeout
+    invalid_frames = 0
+    try:
+        while True:
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Timed out while waiting for the response.")
+                ser.timeout = remaining
+            try:
+                response = read_packet(ser, proto, deadline=deadline)
+            except (cobs.DecodeError, DecodeError) as exc:
+                invalid_frames += 1
+                print(f"warning: discarded invalid USB frame: {exc}", file=sys.stderr)
+                if invalid_frames >= 8:
+                    raise DecodeError("Too many invalid USB frames.") from exc
+                continue
+            if response.HasField("osc_bundle"):
+                continue
+            if not response.HasField(field):
+                raise DecodeError(f"Expected {field}, got {response.WhichOneof('payload')}")
+            print_packet(field, response)
+            return response
+    except (TimeoutError, DecodeError) as exc:
+        if mutating:
+            message = f"{exc} The update may have been applied; check the current config before retrying."
+            if isinstance(exc, TimeoutError):
+                raise TimeoutError(message) from exc
+            raise DecodeError(message) from exc
+        raise
+    finally:
+        ser.timeout = timeout
 
 
 def send_board_info(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
@@ -266,7 +286,7 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
         binding.description = _require_utf8_limit(item, "description", 31)
 
     ser.write(encode_packet(request))
-    response = expect_response(ser, proto, "io_config_set_resp")
+    response = expect_response(ser, proto, "io_config_set_resp", mutating=True)
     if not response.io_config_set_resp.ok:
         raise ValueError(response.io_config_set_resp.message)
 
@@ -294,7 +314,10 @@ def run_monitor(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
                 last_ping = time.monotonic()
             try:
                 packet = read_packet(ser, proto)
-            except (TimeoutError, DecodeError, cobs.DecodeError):
+            except TimeoutError:
+                continue
+            except (DecodeError, cobs.DecodeError) as exc:
+                print(f"warning: discarded invalid USB frame: {exc}", file=sys.stderr)
                 continue
             if packet.HasField("osc_bundle"):
                 bundle = packet.osc_bundle

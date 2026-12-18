@@ -84,6 +84,11 @@ uv run python extra_scripts/generate_proto.py
 uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX handshake --ping
 ```
 
+While waiting for a response, the client reports and skips malformed USB frames
+within the configured timeout. It does not automatically resend requests. If a
+configuration update times out, check the current configuration before retrying,
+because the device might already have applied the update.
+
 Get current config:
 
 ```bash
