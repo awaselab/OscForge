@@ -133,6 +133,60 @@ class SerialResponseTest(unittest.TestCase):
                 else:
                     self.assertEqual(len(requests), 1)
 
+    def test_analog_output_range_is_encoded_and_validated(self):
+        args = argparse.Namespace(io_json=None, no_persist=True)
+
+        def make_stream():
+            board = self.proto.OscForgePacket()
+            board.board_info_resp.pins.add(gpio=4, can_analog_input=True)
+            response = self.proto.OscForgePacket()
+            response.io_config_set_resp.ok = True
+            return FakeSerial(
+                serial_client.encode_packet(board) + serial_client.encode_packet(response)
+            )
+
+        for binding, expected in (
+            ({"pin": 4, "mode": "analog_in", "osc_path": "/knob"}, None),
+            (
+                {
+                    "pin": 4,
+                    "mode": "analog_in",
+                    "osc_path": "/axis",
+                    "output_min": -1,
+                    "output_max": 1,
+                },
+                (-1.0, 1.0),
+            ),
+        ):
+            with self.subTest(binding=binding):
+                stream = make_stream()
+                with patch.object(serial_client, "load_config_json", return_value={"bindings": [binding]}):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        serial_client.send_io_set(stream, self.proto, args)
+                config = self.proto.OscForgePacket.FromString(
+                    cobs.decode(stream.writes[-1][:-1])
+                ).io_config_set_req.config
+                analog = config.bindings[0]
+                self.assertEqual(analog.analog_scale_enabled, expected is not None)
+                if expected is not None:
+                    self.assertEqual((analog.analog_min, analog.analog_max), expected)
+
+        invalid_bindings = (
+            {"pin": 4, "mode": "analog_in", "output_min": 0},
+            {"pin": 4, "mode": "analog_in", "output_min": 1, "output_max": 1},
+            {"pin": 4, "mode": "analog_in", "output_min": float("nan"), "output_max": 1},
+            {"pin": 4, "mode": "analog_in", "output_min": 1e100, "output_max": 1e101},
+            {"pin": 4, "mode": "analog_in", "output_min": 10**400, "output_max": 1},
+            {"pin": 4, "mode": "digital_in", "output_min": 0, "output_max": 1},
+        )
+        for binding in invalid_bindings:
+            with self.subTest(binding=binding):
+                stream = FakeSerial(b"")
+                with patch.object(serial_client, "load_config_json", return_value={"bindings": [binding]}):
+                    with self.assertRaises(ValueError):
+                        serial_client.send_io_set(stream, self.proto, args)
+                self.assertEqual(stream.writes, [])
+
 
 if __name__ == "__main__":
     unittest.main()

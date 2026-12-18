@@ -15,8 +15,10 @@
 
 namespace {
 
-constexpr size_t kDecodedBufferSize = 2048U;
+constexpr size_t kDecodedBufferSize = 2304U;
 constexpr size_t kEncodedBufferSize = kDecodedBufferSize + kDecodedBufferSize / 254U + 2U;
+static_assert(oscforge_OscForgePacket_size <= kDecodedBufferSize,
+              "Protobuf packet exceeds the decoded frame buffer");
 
 // Frame scratch buffers are static to keep large protobuf frames off the loop task stack.
 uint8_t gDecodedFrame[kDecodedBufferSize];

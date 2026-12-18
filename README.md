@@ -175,7 +175,15 @@ pin marked `can_analog_input` by `board-info`, such as GPIO4 on XIAO ESP32C3.
 An analog input sends its first available value, then reports changes of at
 least 0.01 or arrival at either endpoint. `interval_ms: 0` samples at the
 default 50 ms; use 50–60000 for a custom sampling interval. `inverted: true`
-reverses the range. Leave `value_type` unset; `analog_in` always sends float.
+reverses the range. `output_min` and `output_max` optionally remap the normalized
+input linearly, for example to `-1.0`–`1.0`; specify both and require min < max.
+Without them, the output remains `0.0`–`1.0`. Leave `value_type` unset;
+`analog_in` always sends float.
+
+For a non-centering analog control mapped to a VRChat axis, a binding may set
+`"output_min": -1.0` and `"output_max": 1.0` (for example
+`/input/Horizontal`). The control must be returned to its electrical midpoint
+to send zero; a spring-centered joystick or thumbstick is better for axes.
 
 Connect a potentiometer's outer pins to GND and 3V3, and its wiper to the ADC
 pin. For a test without a potentiometer, connect the configured ADC input to

@@ -122,6 +122,9 @@ message IoBinding {
   uint32 interval_ms = 7;
   string description = 8;
   IoValueType value_type = 9;
+  float analog_min = 10;
+  float analog_max = 11;
+  bool analog_scale_enabled = 12;
 }
 
 message IoConfig {

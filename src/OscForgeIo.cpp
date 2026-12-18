@@ -3,9 +3,11 @@
 #include <pb_encode.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "BoardProfile.h"
+#include "OscForgeAnalogInput.h"
 #include "OscForgeDigitalInput.h"
 #include "OscForgeImpl.h"
 
@@ -65,6 +67,11 @@ bool OscForgeImpl::validateIoConfig(const oscforge_IoConfig& config, String* err
       *error = prefix + "int32 is only supported for digital input";
       return false;
     }
+    if (binding.analog_scale_enabled &&
+        binding.mode != oscforge_IoMode_IO_MODE_ANALOG_INPUT) {
+      *error = prefix + "analog output range is only supported for analog input";
+      return false;
+    }
     if (!isEnabled(binding)) {
       continue;
     }
@@ -87,6 +94,12 @@ bool OscForgeImpl::validateIoConfig(const oscforge_IoConfig& config, String* err
     if (isAnalogInput && (binding.debounce_ms != 0U ||
                           (binding.interval_ms != 0U && binding.interval_ms < kMinAnalogIntervalMs))) {
       *error = prefix + "analog input requires debounce_ms=0 and interval_ms=0 or >=50";
+      return false;
+    }
+    if (isAnalogInput && binding.analog_scale_enabled &&
+        (!std::isfinite(binding.analog_min) || !std::isfinite(binding.analog_max) ||
+         binding.analog_min >= binding.analog_max)) {
+      *error = prefix + "analog output range must have finite min < max";
       return false;
     }
     if (binding.mode == oscforge_IoMode_IO_MODE_DIGITAL_INPUT && !pin->canInput) {
@@ -272,16 +285,17 @@ void OscForgeImpl::updateIo() {
         for (uint32_t sample = 0U; sample < kAnalogSamples; ++sample) {
           sum += analogRead(binding.pin);
         }
-        float value = std::min(static_cast<float>(sum) / (4095.0F * kAnalogSamples), 1.0F);
-        if (binding.inverted) {
-          value = 1.0F - value;
-        }
-        const float delta = value - runtime.lastAnalogValue;
+        const float normalized =
+            std::min(static_cast<float>(sum) / (4095.0F * kAnalogSamples), 1.0F);
+        const float input = oscforge::normalizeAnalogInput(normalized, binding.inverted);
+        const float value = oscforge::scaleAnalogInput(
+            input, binding.analog_scale_enabled, binding.analog_min, binding.analog_max);
+        const float delta = input - runtime.lastAnalogValue;
         if ((runtime.lastAnalogValue < 0.0F || delta >= kAnalogDeadband ||
              delta <= -kAnalogDeadband ||
-             ((value == 0.0F || value == 1.0F) && delta != 0.0F)) &&
+             ((input == 0.0F || input == 1.0F) && delta != 0.0F)) &&
             send(binding.osc_path, value)) {
-          runtime.lastAnalogValue = value;
+          runtime.lastAnalogValue = input;
         }
       }
       continue;

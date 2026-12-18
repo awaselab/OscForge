@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -113,6 +114,21 @@ def _require_int(data: dict, key: str, default: int) -> int:
     if not isinstance(value, int):
         raise ValueError(f"`{key}` must be an integer.")
     return value
+
+
+def _require_finite_number(data: dict, key: str) -> float:
+    value = data[key]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"`{key}` must be a finite number.")
+    try:
+        converted = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"`{key}` must fit in a finite 32-bit float.") from exc
+    if not math.isfinite(converted):
+        raise ValueError(f"`{key}` must be a finite number.")
+    if abs(converted) > 3.4028234663852886e38:
+        raise ValueError(f"`{key}` must fit in a finite 32-bit float.")
+    return converted
 
 
 def _require_port(data: dict, key: str, default: int) -> int:
@@ -296,7 +312,21 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
                 raise ValueError(f"bindings[{index}]: analog_in does not support pull or debounce.")
             if 0 < binding.interval_ms < 50:
                 raise ValueError(f"bindings[{index}]: analog_in interval_ms must be 0 or at least 50.")
+            has_min = "output_min" in item
+            has_max = "output_max" in item
+            if has_min != has_max:
+                raise ValueError(
+                    f"bindings[{index}]: output_min and output_max must be specified together."
+                )
+            if has_min:
+                binding.analog_min = _require_finite_number(item, "output_min")
+                binding.analog_max = _require_finite_number(item, "output_max")
+                if binding.analog_min >= binding.analog_max:
+                    raise ValueError(f"bindings[{index}]: output_min must be less than output_max.")
+                binding.analog_scale_enabled = True
             analog_pins.add(binding.pin)
+        elif "output_min" in item or "output_max" in item:
+            raise ValueError(f"bindings[{index}]: output range is only supported for analog_in.")
         binding.osc_path = _require_utf8_limit(item, "osc_path", 47)
         binding.description = _require_utf8_limit(item, "description", 31)
 
