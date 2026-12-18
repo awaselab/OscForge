@@ -28,8 +28,8 @@ constexpr size_t kMaxServiceNameBytes = 63U;
 constexpr char kServiceNameKey[] = "osc_query_service_name=";
 
 bool isValidServiceName(const String& name) {
-  return name.length() <= kMaxServiceNameBytes && name.indexOf('\0') < 0 &&
-         name.indexOf('\r') < 0 && name.indexOf('\n') < 0;
+  return name.length() <= kMaxServiceNameBytes && name.indexOf('\r') < 0 &&
+         name.indexOf('\n') < 0;
 }
 
 String trimTrailingNewline(String value) {
