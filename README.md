@@ -111,6 +111,27 @@ Watch values live over USB (keeps the device in USB/hybrid mode with pings):
 uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX monitor
 ```
 
+### OSCQuery test receiver
+
+On a computer on the same LAN as the ESP32, use its LAN IPv4 address:
+
+```bash
+uv run python tools/oscquery_test_receiver.py --ip 192.168.10.6
+```
+
+The tool advertises `OscForge-Test` as an `_oscjson._tcp` service, serves
+`HOST_INFO` on TCP port 18080, and prints OSC packets received on UDP port
+19000. Set the device transport to `oscquery` and `osc_query_service_name` to
+`OscForge-Test` to avoid selecting another service. The address and both ports
+must be reachable from the ESP32; allow them through the firewall if necessary.
+Use `--name`, `--http-port`, or `--osc-port` to choose different values, and
+Ctrl+C to stop the receiver. This is an unauthenticated diagnostic tool for
+trusted networks, not a PC relay.
+
+When applying the device configuration with `config-set`, include the existing
+Wi-Fi settings in the JSON: this command also updates Wi-Fi and an omitted
+password is treated as empty. Use `--no-persist` for a temporary test setting.
+
 Binding fields: `pin` (GPIO number), `mode` (`digital_in` / `digital_out` /
 `disabled`), `pull` (`none` / `up` / `down`, inputs only), `inverted`,
 `debounce_ms` (default 20), `interval_ms` (default 0 = on change only),
