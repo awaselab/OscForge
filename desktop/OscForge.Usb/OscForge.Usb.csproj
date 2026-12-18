@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.84.0" PrivateAssets="all" />
+    <PackageReference Include="System.IO.Ports" Version="11.0.0" />
+    <Protobuf Include="../../proto/osc_forge.proto" GrpcServices="None" />
+    <InternalsVisibleTo Include="OscForge.Usb.Tests" />
+  </ItemGroup>
+</Project>

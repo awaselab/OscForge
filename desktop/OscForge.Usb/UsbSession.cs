@@ -1,0 +1,215 @@
+using System.Diagnostics;
+using System.IO.Ports;
+using System.Threading.Channels;
+using Google.Protobuf;
+using Payload = Oscforge.OscForgePacket.PayloadOneofCase;
+
+namespace Oscforge.Usb;
+
+internal interface IUsbLink : IDisposable
+{
+    int Read(byte[] buffer);
+    void Write(byte[] buffer);
+}
+
+public sealed class UsbSession : IAsyncDisposable
+{
+    private sealed class SerialLink(SerialPort port) : IUsbLink
+    {
+        public int Read(byte[] buffer)
+        {
+            try { return port.Read(buffer, 0, buffer.Length); }
+            catch (TimeoutException) { return 0; }
+        }
+        public void Write(byte[] buffer) => port.Write(buffer, 0, buffer.Length);
+        public void Dispose() => port.Dispose();
+    }
+
+    private sealed record Command(OscForgePacket Packet, Payload Expected, bool Mutating)
+    {
+        public TaskCompletionSource<OscForgePacket> Reply { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private readonly Channel<Command> commands = Channel.CreateUnbounded<Command>();
+    private readonly Channel<OscBundle> values = Channel.CreateBounded<OscBundle>(
+        new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest, SingleWriter = true });
+    private readonly CancellationTokenSource stop = new();
+    private readonly Task worker;
+    private int invalidFrames;
+    public int InvalidFrames => Volatile.Read(ref invalidFrames);
+    public ChannelReader<OscBundle> Values => values.Reader;
+    public Task Completion => worker;
+
+    public static string[] GetPorts()
+    {
+        var ports = SerialPort.GetPortNames().AsEnumerable();
+        if (OperatingSystem.IsMacOS())
+            ports = ports.Concat(Directory.EnumerateFiles("/dev", "cu.*"))
+                .Select(p => p.StartsWith("/dev/tty.", StringComparison.Ordinal) ? "/dev/cu." + p[9..] : p)
+                .Where(File.Exists)
+                .Where(p => !p.Equals("/dev/cu.Bluetooth-Incoming-Port", StringComparison.Ordinal));
+        return ports.Distinct().Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    public static Task<UsbSession> OpenAsync(string name) => Task.Run(() =>
+    {
+        // ESP32 USB-Serial-JTAG resets when RTS is high and DTR is low; keep both high like pyserial.
+        var port = new SerialPort(name, 115200)
+        {
+            ReadTimeout = 50, WriteTimeout = 500, DtrEnable = true, RtsEnable = true
+        };
+        try
+        {
+            port.Open();
+            return new UsbSession(new SerialLink(port));
+        }
+        catch
+        {
+            port.Dispose();
+            throw;
+        }
+    });
+
+    internal UsbSession(IUsbLink link) => worker = Task.Run(() => Run(link));
+
+    public async Task<SyncResponse> SetMonitoringAsync(bool enabled)
+    {
+        var response = (await Request(new()
+        {
+            SyncReq = new() { ClientVersion = 1, RequestUsbMode = enabled }
+        }, Payload.SyncResp)).SyncResp;
+        if (!response.Synced || (enabled
+                ? response.Mode is not (SyncResponse.Types.OperationMode.ModeUsbDirect or
+                    SyncResponse.Types.OperationMode.ModeHybrid)
+                : response.Mode != SyncResponse.Types.OperationMode.ModeStandalone))
+            throw new InvalidDataException("Device did not enter the requested operating mode.");
+        return response;
+    }
+
+    public async Task<ConfigGetResponse> GetConfigAsync() =>
+        (await Request(new() { ConfigGetReq = new() { IncludeSensitive = true } }, Payload.ConfigGetResp))
+        .ConfigGetResp;
+
+    public async Task<BoardInfoResponse> GetBoardAsync() =>
+        (await Request(new() { BoardInfoReq = new() }, Payload.BoardInfoResp)).BoardInfoResp;
+
+    public async Task<IoConfigGetResponse> GetIoAsync() =>
+        (await Request(new() { IoConfigGetReq = new() }, Payload.IoConfigGetResp)).IoConfigGetResp;
+
+    public async Task<ConfigSetResponse> SaveConfigAsync(DeviceConfig device, WifiConfig wifi) =>
+        (await Request(new() { ConfigSetReq = new() { Device = device, Wifi = wifi, Persist = true } },
+            Payload.ConfigSetResp, mutating: true)).ConfigSetResp;
+
+    public async Task<IoConfigSetResponse> SaveIoAsync(IoConfig config) =>
+        (await Request(new() { IoConfigSetReq = new() { Config = config, Persist = true } },
+            Payload.IoConfigSetResp, mutating: true)).IoConfigSetResp;
+
+    private Task<OscForgePacket> Request(OscForgePacket packet, Payload expected, bool mutating = false)
+    {
+        var command = new Command(packet, expected, mutating);
+        if (!commands.Writer.TryWrite(command))
+            throw new IOException("USB session is closed.");
+        return command.Reply.Task;
+    }
+
+    private void Run(IUsbLink link)
+    {
+        var frame = new UsbFrame();
+        var buffer = new byte[1024];
+        uint sequence = 0;
+        uint? expectedPong = null;
+        var lastPing = Stopwatch.GetTimestamp();
+        long sentAt = 0;
+        Command? pending = null;
+        Exception? error = null;
+        var monitoring = false;
+
+        void Send(OscForgePacket packet)
+        {
+            packet.Sequence = ++sequence;
+            link.Write(UsbFrame.Encode(packet));
+        }
+
+        try
+        {
+            using (link)
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    if (pending is not null && Stopwatch.GetElapsedTime(sentAt).TotalSeconds >= 2)
+                        throw new TimeoutException($"Timed out waiting for {pending.Expected}.");
+                    if (monitoring && Stopwatch.GetElapsedTime(lastPing).TotalSeconds >= 1)
+                    {
+                        if (expectedPong.HasValue)
+                            throw new TimeoutException("Device stopped responding to USB keepalives.");
+                        expectedPong = unchecked((uint)Environment.TickCount64);
+                        lastPing = Stopwatch.GetTimestamp();
+                        Send(new() { Ping = new() { Timestamp = expectedPong.Value } });
+                    }
+                    if (pending is null && commands.Reader.TryRead(out pending))
+                    {
+                        sentAt = Stopwatch.GetTimestamp();
+                        Send(pending.Packet);
+                    }
+
+                    var count = link.Read(buffer);
+                    for (int i = 0; i < count; i++)
+                    {
+                        OscForgePacket? packet;
+                        try { packet = frame.Push(buffer[i]); }
+                        catch (Exception ex) when (ex is InvalidDataException or InvalidProtocolBufferException)
+                        {
+                            Interlocked.Increment(ref invalidFrames);
+                            continue;
+                        }
+                        if (packet is null)
+                            continue;
+                        if (packet.PayloadCase == Payload.Pong && packet.Pong.Timestamp == expectedPong)
+                            expectedPong = null;
+                        else if (packet.PayloadCase == Payload.OscBundle && monitoring)
+                            values.Writer.TryWrite(packet.OscBundle);
+                        // Firmware uses independent TX sequence numbers; serialize requests and match the response kind.
+                        else if (pending is not null && packet.PayloadCase == pending.Expected)
+                        {
+                            if (packet.PayloadCase == Payload.SyncResp)
+                            {
+                                monitoring = packet.SyncResp.Synced && packet.SyncResp.Mode !=
+                                    SyncResponse.Types.OperationMode.ModeStandalone;
+                                expectedPong = null;
+                                lastPing = Stopwatch.GetTimestamp();
+                            }
+                            pending.Reply.SetResult(packet);
+                            pending = null;
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or
+            UnauthorizedAccessException or TimeoutException)
+        {
+            error = ex;
+            throw;
+        }
+        finally
+        {
+            commands.Writer.TryComplete(error);
+            values.Writer.TryComplete(error);
+            var failure = error ?? new IOException("USB session was disconnected.");
+            if (pending is not null)
+                pending.Reply.TrySetException(pending.Mutating
+                    ? new IOException("The update may have been applied. Read it back before retrying.", failure)
+                    : failure);
+            while (commands.Reader.TryRead(out var next))
+                next.Reply.TrySetException(failure);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await stop.CancelAsync();
+        try { await worker; }
+        finally { stop.Dispose(); }
+    }
+}

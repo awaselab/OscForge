@@ -1,0 +1,107 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Oscforge.Desktop"
+        x:Class="Oscforge.Desktop.MainWindow"
+        Title="OscForge" Width="880" Height="700" MinWidth="590" MinHeight="460">
+    <DockPanel Margin="24">
+        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,16">
+            <TextBlock Text="OscForge" FontSize="26" FontWeight="SemiBold" />
+            <TextBlock Text="USB setup and live monitor" />
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <ComboBox x:Name="Ports" HorizontalAlignment="Stretch" PlaceholderText="Select a USB serial port" />
+                <Button Grid.Column="1" x:Name="RefreshPortsButton" Content="Refresh ports" Click="RefreshPorts" />
+                <Button Grid.Column="2" x:Name="ConnectionButton" Content="Connect" Click="ToggleConnection" />
+            </Grid>
+            <TextBlock x:Name="ConnectionStatus" Text="Disconnected" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="10"
+                Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}" CornerRadius="4">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="Status" Text="Select the OscForge serial port to begin." TextWrapping="Wrap" />
+                <TextBlock x:Name="FrameWarnings" IsVisible="False" />
+            </StackPanel>
+        </Border>
+
+        <TabControl x:Name="Tools" IsEnabled="False">
+            <TabItem Header="Network">
+                <ScrollViewer>
+                    <StackPanel Margin="4,12,16,8" Spacing="12" MaxWidth="720">
+                        <TextBlock Text="The ESP32 sends OSC directly to VRChat. The desktop app does not send OSC."
+                                   TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Read from device" Click="ReadNetwork" />
+                            <Button x:Name="SaveNetworkButton" Content="Save to device" Click="SaveNetwork" IsEnabled="False" />
+                        </StackPanel>
+                        <Grid ColumnDefinitions="170,*,160,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                              RowSpacing="8" ColumnSpacing="8">
+                            <TextBlock Text="Device name" VerticalAlignment="Center" />
+                            <TextBox x:Name="DeviceName" Grid.Column="1" />
+                            <TextBlock Grid.Column="2" Text="OSC transport" VerticalAlignment="Center" />
+                            <ComboBox x:Name="Transport" Grid.Column="3" HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="OSCQuery" />
+                                <ComboBoxItem Content="Direct UDP" />
+                            </ComboBox>
+                            <TextBlock Grid.Row="1" Text="OSCQuery service name" VerticalAlignment="Center" />
+                            <TextBox x:Name="ServiceName" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" />
+                            <TextBlock Grid.Row="2" Text="VRChat host (Direct UDP)" VerticalAlignment="Center" />
+                            <TextBox x:Name="TargetHost" Grid.Row="2" Grid.Column="1" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Target port" VerticalAlignment="Center" />
+                            <TextBox x:Name="TargetPort" Grid.Row="2" Grid.Column="3" />
+                            <TextBlock Grid.Row="3" Text="Local OSC port" VerticalAlignment="Center" />
+                            <TextBox x:Name="LocalPort" Grid.Row="3" Grid.Column="1" />
+                            <TextBlock Grid.Row="4" Text="Wi-Fi SSID" VerticalAlignment="Center" />
+                            <TextBox x:Name="Ssid" Grid.Row="4" Grid.Column="1" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="Wi-Fi password" VerticalAlignment="Center" />
+                            <TextBox x:Name="Password" Grid.Row="4" Grid.Column="3" PasswordChar="*" IsUndoEnabled="False" />
+                            <CheckBox x:Name="Dhcp" Grid.Row="5" Content="Use DHCP" />
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="Static IP" VerticalAlignment="Center" />
+                            <TextBox x:Name="StaticIp" Grid.Row="5" Grid.Column="3" />
+                            <TextBlock Grid.Row="6" Text="Subnet mask" VerticalAlignment="Center" />
+                            <TextBox x:Name="SubnetMask" Grid.Row="6" Grid.Column="1" />
+                            <TextBlock Grid.Row="6" Grid.Column="2" Text="Gateway" VerticalAlignment="Center" />
+                            <TextBox x:Name="Gateway" Grid.Row="6" Grid.Column="3" />
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="GPIO">
+                <Grid Margin="4,12,4,0" RowDefinitions="Auto,Auto,*,Auto,140" RowSpacing="8">
+                    <TextBlock Text="Edit GPIO bindings as Protobuf JSON. Read the device first to load its current schema."
+                               TextWrapping="Wrap" />
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                        <Button Content="Read from device" Click="ReadIo" />
+                        <Button x:Name="SaveIoButton" Content="Save to device" Click="SaveIo" IsEnabled="False" />
+                    </StackPanel>
+                    <TextBox Grid.Row="2" x:Name="IoJson" AcceptsReturn="True" TextWrapping="Wrap"
+                             FontFamily="monospace" AutomationProperties.Name="GPIO bindings JSON" />
+                    <TextBlock Grid.Row="3" x:Name="PinHeading" Text="Board pins" FontWeight="SemiBold" />
+                    <ListBox Grid.Row="4" x:Name="BoardPins" AutomationProperties.Name="Supported board pins" />
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Monitor">
+                <Grid Margin="4,12,4,0" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+                    <TextBlock Text="Latest value per OSC address, received over USB. Hybrid mode keeps direct OSC active."
+                               TextWrapping="Wrap" />
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="MonitorButton" Content="Start monitor" Click="ToggleMonitor" />
+                        <Button Content="Clear values" Click="ClearMonitor" />
+                    </StackPanel>
+                    <ListBox Grid.Row="2" x:Name="MonitorValues" AutomationProperties.Name="Live OSC values">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="local:MonitorRow">
+                                <Grid ColumnDefinitions="2*,2*,Auto" ColumnSpacing="10">
+                                    <TextBlock Text="{Binding Address}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Time}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

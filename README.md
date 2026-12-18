@@ -152,6 +152,68 @@ Watch values live over USB (keeps the device in USB/hybrid mode with pings):
 uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX monitor
 ```
 
+### OscForge Desktop (Windows and macOS)
+
+The Avalonia desktop app needs a USB connection only when configuring or monitoring
+the board. The ESP32 sends OSC directly to VRChat over the network; you can close
+the app and unplug the USB data connection once the ESP32 has another power source.
+The desktop app does not send OSC or run in the background.
+
+With the .NET 11 SDK:
+
+```bash
+dotnet run --project desktop/OscForge.Desktop
+dotnet test desktop/OscForge.Usb.Tests
+```
+
+1. Connect the ESP32 by USB, select its serial port (`COM…` on Windows or
+   `/dev/cu.usbmodem…` on macOS), and click **Connect**. Close any other serial
+   monitor or CLI using that port first. Use **Refresh ports** after plugging in.
+2. On **Network**, click **Read from device** to load Wi-Fi and OSC settings, then
+   **Save to device** to apply and persist your edits. The Wi-Fi password is
+   transferred over USB for editing, masked in the form, and not saved by the app.
+3. On **GPIO**, read the bindings, edit the Protobuf JSON, and save it to the
+   device. The board's supported pins appear below the editor. This editor uses
+   fields from [the protocol schema](proto/osc_forge.proto) rather than the
+   Python CLI's import format. For example, a digital input on GPIO 3 is:
+
+   ```json
+   {
+     "schemaVersion": 1,
+     "bindings": [
+       {
+         "pin": 3,
+         "mode": "IO_MODE_DIGITAL_INPUT",
+         "pull": "IO_PULL_UP",
+         "debounceMs": 20,
+         "oscPath": "/avatar/parameters/Button"
+       }
+     ]
+   }
+   ```
+
+   Use schema version 2 for analog inputs and 3 for rotary encoders. Saving
+   replaces the binding list, so keep any existing entries you still need.
+4. On **Monitor**, click **Start monitor** to see the latest value per OSC address.
+   With a Wi-Fi SSID configured, Hybrid mode leaves direct OSC enabled while
+   mirroring values to USB. Stop the monitor before saving network settings.
+   Stopping the monitor or disconnecting normally restores Standalone mode;
+   on an unexpected disconnect the firmware falls back when keepalives expire.
+
+If a save times out, reconnect and read the settings before retrying: the device
+may already have applied the write.
+
+To publish a self-contained executable and its supporting files:
+
+```bash
+dotnet publish desktop/OscForge.Desktop -c Release -r win-x64 --self-contained
+dotnet publish desktop/OscForge.Desktop -c Release -r osx-arm64 --self-contained
+```
+
+Keep the files in the generated `publish` directory together. Run
+`OscForge.Desktop.exe` on Windows or `./OscForge.Desktop` from the publish
+directory on macOS. Use `osx-x64` for an Intel Mac.
+
 ### OSCQuery test receiver
 
 On a computer on the same LAN as the ESP32, use its LAN IPv4 address:
