@@ -165,6 +165,21 @@ For a fixed UDP endpoint, keep using Direct UDP; it does not use mDNS:
 }
 ```
 
+### VRChat compatibility notes
+
+- **VRChat on Windows PC:** Use `direct_udp` and the PC's LAN IP with UDP port
+  `9000` (unless changed in VRChat's launch arguments). VRChat's Windows
+  OSCQuery HTTP service is only reachable by applications on that same PC, so
+  an ESP32 cannot use OSCQuery discovery to read its `HOST_INFO`. Allow the
+  incoming UDP port through the Windows firewall if needed.
+- **VRChat on Quest/Android:** OSCQuery discovery can be used over the local
+  network. Select the exact service instance name advertised on that network,
+  or leave `osc_query_service_name` empty to use the first compatible service.
+- **VRChat sending values to the ESP32:** Set the ESP32 `osc_local_port` to
+  `9001`, then configure VRChat's startup argument as
+  `--osc=9000:<ESP32-LAN-IP>:9001`. Windows OSCQuery's local-only HTTP
+  limitation does not prevent this explicit UDP receive path.
+
 Example `config.json`:
 
 ```json
