@@ -33,6 +33,8 @@ class OscForge {
     Standalone = 0,
     UsbDirect = 1,
     Hybrid = 2,
+    // A USB host relays values as OSC; direct OSC output is stopped.
+    PcRelay = 3,
   };
 
   enum class OscType : uint8_t {

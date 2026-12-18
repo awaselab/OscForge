@@ -63,6 +63,27 @@ Inspect the raw OSC message in the Unity-side debugger. This diagnostic path
 is not a VRChat avatar parameter, so it tests packet delivery/decoding rather
 than avatar movement.
 
+## PC relay hardware check
+
+Flash the generic firmware, configure the ESP32 for Direct UDP to the
+receiver below, and add a digital input or analog binding with a diagnostic
+path such as `/oscforge/relay_test` (not a movement parameter). Run the
+receiver on the PC (`--ip` is the PC's LAN address) and set the desktop relay
+target to that address and the receiver's UDP port (`19000` by default):
+
+```bash
+uv run platformio run -t upload --upload-port /dev/cu.usbmodemXXXX
+uv run python tools/oscquery_test_receiver.py --ip 192.168.10.6
+dotnet run --project desktop/OscForge.Desktop
+```
+
+The receiver prints each packet's source address. Check that packets come only
+from the ESP32's IP in Standalone/Hybrid and only from the PC's address in
+PC relay, with no packet from both, while you start and stop the relay,
+unplug USB, force-quit the app, and reconnect (direct OSC returns after about
+3 seconds, and reconnecting does not restart the relay). Then repeat with
+VRChat as the target.
+
 ## OSCQuery test receiver
 
 On a computer on the same LAN as the ESP32, use its LAN IPv4 address:

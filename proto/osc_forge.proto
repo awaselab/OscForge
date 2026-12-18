@@ -27,6 +27,9 @@ message OscBundle {
 message SyncRequest {
   uint32 client_version = 1;
   bool request_usb_mode = 2;
+  // Stop direct OSC and send values only over USB for the host to relay.
+  // Firmware without this field ignores it and stays in USB/hybrid monitoring.
+  bool request_pc_relay = 3;
 }
 
 message SyncResponse {
@@ -34,6 +37,7 @@ message SyncResponse {
     MODE_STANDALONE = 0;
     MODE_USB_DIRECT = 1;
     MODE_HYBRID = 2;
+    MODE_PC_RELAY = 3;
   }
 
   bool synced = 1;
@@ -47,6 +51,7 @@ message Ping {
 
 message Pong {
   uint32 timestamp = 1;
+  SyncResponse.OperationMode mode = 2;
 }
 
 enum TransportMode {

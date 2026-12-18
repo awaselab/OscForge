@@ -15,6 +15,8 @@ internal interface IUsbLink : IDisposable
 public sealed class UsbSession : IAsyncDisposable
 {
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(2);
+    // Firmware returns to direct OSC 3 s after its last keepalive; stop relaying before that.
+    private static readonly TimeSpan RelayDeadline = TimeSpan.FromSeconds(2);
 
     private sealed class SerialLink(SerialPort port) : IUsbLink
     {
@@ -28,7 +30,8 @@ public sealed class UsbSession : IAsyncDisposable
     }
 
     private sealed record Command(
-        OscForgePacket Packet, Payload Expected, bool Mutating, bool RetryOnTimeout)
+        OscForgePacket Packet, Payload Expected, bool Mutating, bool RetryOnTimeout,
+        Action<OscBundle>? Relay = null)
     {
         public TaskCompletionSource<OscForgePacket> Reply { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -97,6 +100,23 @@ public sealed class UsbSession : IAsyncDisposable
         return response;
     }
 
+    /// <summary>
+    /// Asks the device to stop direct OSC and forwards its USB values to <paramref name="relay"/>.
+    /// Values are forwarded only after the device confirms <c>MODE_PC_RELAY</c>. Firmware without
+    /// relay support stays in USB/hybrid monitoring and nothing is forwarded.
+    /// </summary>
+    public async Task<SyncResponse> StartRelayAsync(Action<OscBundle> relay)
+    {
+        ArgumentNullException.ThrowIfNull(relay);
+        var response = (await Request(new()
+        {
+            SyncReq = new() { ClientVersion = 1, RequestUsbMode = true, RequestPcRelay = true }
+        }, Payload.SyncResp, relay: relay)).SyncResp;
+        if (!response.Synced || response.Mode == SyncResponse.Types.OperationMode.ModeStandalone)
+            throw new InvalidDataException("Device did not enter the requested operating mode.");
+        return response;
+    }
+
     public async Task<ConfigGetResponse> GetConfigAsync() =>
         (await Request(new() { ConfigGetReq = new() { IncludeSensitive = true } }, Payload.ConfigGetResp,
             retryOnTimeout: true))
@@ -118,9 +138,10 @@ public sealed class UsbSession : IAsyncDisposable
             Payload.IoConfigSetResp, mutating: true)).IoConfigSetResp;
 
     private Task<OscForgePacket> Request(
-        OscForgePacket packet, Payload expected, bool mutating = false, bool retryOnTimeout = false)
+        OscForgePacket packet, Payload expected, bool mutating = false, bool retryOnTimeout = false,
+        Action<OscBundle>? relay = null)
     {
-        var command = new Command(packet, expected, mutating, retryOnTimeout);
+        var command = new Command(packet, expected, mutating, retryOnTimeout, relay);
         if (!commands.Writer.TryWrite(command))
             throw new IOException("USB session is closed.");
         return command.Reply.Task;
@@ -133,6 +154,9 @@ public sealed class UsbSession : IAsyncDisposable
         uint sequence = 0;
         uint? expectedPong = null;
         var lastPing = Stopwatch.GetTimestamp();
+        // relayAlive is when the latest acknowledged request left the PC, so it precedes the device's own timer.
+        long relayAlive = 0;
+        Action<OscBundle>? relay = null;
         long sentAt = 0;
         Command? pending = null;
         Exception? error = null;
@@ -168,6 +192,10 @@ public sealed class UsbSession : IAsyncDisposable
                     }
                     if (pending is null && commands.Reader.TryRead(out pending))
                     {
+                        // Stop forwarding before any mode change reaches the device, so direct OSC
+                        // never resumes while the PC is still sending.
+                        if (pending.Packet.PayloadCase == Payload.SyncReq)
+                            relay = null;
                         sentAt = Stopwatch.GetTimestamp();
                         Send(pending.Packet);
                     }
@@ -185,9 +213,22 @@ public sealed class UsbSession : IAsyncDisposable
                         if (packet is null)
                             continue;
                         if (packet.PayloadCase == Payload.Pong && packet.Pong.Timestamp == expectedPong)
+                        {
                             expectedPong = null;
+                            if (relay is not null)
+                            {
+                                if (packet.Pong.Mode != SyncResponse.Types.OperationMode.ModePcRelay)
+                                    throw new InvalidDataException(
+                                        "Device left PC relay mode and resumed direct OSC. PC relay stopped.");
+                                relayAlive = lastPing;
+                            }
+                        }
                         else if (packet.PayloadCase == Payload.OscBundle && monitoring)
+                        {
                             values.Writer.TryWrite(packet.OscBundle);
+                            if (relay is not null && Stopwatch.GetElapsedTime(relayAlive) < RelayDeadline)
+                                relay(packet.OscBundle);
+                        }
                         // Firmware uses independent TX sequence numbers; serialize requests and match the response kind.
                         else if (pending is not null && packet.PayloadCase == pending.Expected)
                         {
@@ -197,6 +238,9 @@ public sealed class UsbSession : IAsyncDisposable
                                     SyncResponse.Types.OperationMode.ModeStandalone;
                                 expectedPong = null;
                                 lastPing = Stopwatch.GetTimestamp();
+                                relay = monitoring && packet.SyncResp.Mode ==
+                                    SyncResponse.Types.OperationMode.ModePcRelay ? pending.Relay : null;
+                                relayAlive = sentAt;
                             }
                             pending.Reply.SetResult(packet);
                             pending = null;

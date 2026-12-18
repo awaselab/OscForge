@@ -122,6 +122,89 @@ public sealed class UsbTests
         await Assert.ThrowsAsync<TimeoutException>(() => usb.DisposeAsync().AsTask());
     }
 
+    [Fact]
+    public async Task RelayForwardsOnlyWhileTheDeviceConfirmsPcRelay()
+    {
+        var link = new FakeLink();
+        await using var usb = new UsbSession(link);
+        var forwarded = new ConcurrentQueue<OscBundle>();
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.Equal(SyncResponse.Types.OperationMode.ModeHybrid, (await usb.SetMonitoringAsync(true)).Mode);
+        var response = await usb.StartRelayAsync(bundle => { forwarded.Enqueue(bundle); first.TrySetResult(); });
+        Assert.Equal(SyncResponse.Types.OperationMode.ModePcRelay, response.Mode);
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        // The monitor still receives relayed values.
+        Assert.Equal("/axis", (await usb.Values.ReadAsync()).Address);
+
+        await usb.SetMonitoringAsync(false);
+        await usb.GetBoardAsync();
+        var bundle = Assert.Single(forwarded);
+        Assert.Equal("/axis", bundle.Address);
+        var request = link.Sent.Last(p => p.PayloadCase == Payload.SyncReq).SyncReq;
+        Assert.False(request.RequestUsbMode || request.RequestPcRelay);
+    }
+
+    [Fact]
+    public async Task FirmwareWithoutRelaySupportOnlyMonitors()
+    {
+        var link = new FakeLink { SupportsRelay = false };
+        await using var usb = new UsbSession(link);
+        var forwarded = 0;
+        var response = await usb.StartRelayAsync(_ => Interlocked.Increment(ref forwarded));
+        Assert.Equal(SyncResponse.Types.OperationMode.ModeHybrid, response.Mode);
+        Assert.Equal("/axis", (await usb.Values.ReadAsync()).Address);
+        await usb.GetBoardAsync();
+        Assert.Equal(0, Volatile.Read(ref forwarded));
+    }
+
+    [Fact]
+    public async Task RelayFaultsWhenTheDeviceHasFallenBackToDirectOsc()
+    {
+        var link = new FakeLink { PongMode = SyncResponse.Types.OperationMode.ModeStandalone };
+        var usb = new UsbSession(link);
+        await usb.StartRelayAsync(_ => { });
+        var error = await Assert.ThrowsAsync<InvalidDataException>(
+            () => usb.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Contains("left PC relay mode", error.Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => usb.DisposeAsync().AsTask());
+    }
+
+    [Fact]
+    public void OscMessagesKeepAddressTypesAndArgumentOrder()
+    {
+        var bundle = new OscBundle
+        {
+            Address = "/a",
+            Params =
+            {
+                new OscParam { ValInt = -2 }, new OscParam { ValFloat = 0.5f },
+                new OscParam { ValStr = "hi" }, new OscParam { ValBool = true }, new OscParam { ValBool = false }
+            }
+        };
+        Assert.Equal(new byte[]
+        {
+            (byte)'/', (byte)'a', 0, 0,
+            (byte)',', (byte)'i', (byte)'f', (byte)'s', (byte)'T', (byte)'F', 0, 0,
+            0xFF, 0xFF, 0xFF, 0xFE, 0x3F, 0x00, 0x00, 0x00, (byte)'h', (byte)'i', 0, 0
+        }, OscMessage.Encode(bundle));
+        Assert.Throws<InvalidDataException>(() => OscMessage.Encode(new OscBundle { Address = "/a" }));
+    }
+
+    [Fact]
+    public async Task UdpRelaySendsEncodedMessages()
+    {
+        using var receiver = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        var port = ((System.Net.IPEndPoint)receiver.Client.LocalEndPoint!).Port;
+        using var relay = await OscUdpRelay.CreateAsync("127.0.0.1", port);
+        var bundle = new OscBundle { Address = "/v", Params = { new OscParam { ValFloat = 1 } } };
+        relay.Send(bundle);
+        relay.Send(new OscBundle { Address = "bad" });
+        var received = await receiver.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(OscMessage.Encode(bundle), received.Buffer);
+        Assert.Equal(1, relay.Sent);
+        Assert.Equal(1, relay.Failed);
+    }
+
     private static OscForgePacket? Feed(UsbFrame parser, IEnumerable<byte> bytes)
     {
         OscForgePacket? packet = null;
@@ -137,6 +220,9 @@ public sealed class UsbTests
         public ConcurrentQueue<OscForgePacket> Sent { get; } = new();
         public bool DropWrites { get; init; }
         public bool DropPong { get; init; }
+        public bool SupportsRelay { get; init; } = true;
+        public SyncResponse.Types.OperationMode? PongMode { get; init; }
+        private SyncResponse.Types.OperationMode mode;
         public HashSet<Payload> DropFirstReplyFor { get; init; } = [];
         public HashSet<Payload> DropEveryReplyFor { get; init; } = [];
 
@@ -172,16 +258,12 @@ public sealed class UsbTests
                     Reply(new() { IoConfigGetResp = new() { Ok = true } });
                     break;
                 case Payload.SyncReq:
-                    Reply(new()
-                    {
-                        SyncResp = new()
-                        {
-                            Synced = true,
-                            Mode = request.SyncReq.RequestUsbMode
-                                ? SyncResponse.Types.OperationMode.ModeHybrid
-                                : SyncResponse.Types.OperationMode.ModeStandalone
-                        }
-                    });
+                    mode = request.SyncReq.RequestPcRelay && SupportsRelay
+                        ? SyncResponse.Types.OperationMode.ModePcRelay
+                        : request.SyncReq.RequestUsbMode
+                            ? SyncResponse.Types.OperationMode.ModeHybrid
+                            : SyncResponse.Types.OperationMode.ModeStandalone;
+                    Reply(new() { SyncResp = new() { Synced = true, Mode = mode } });
                     if (request.SyncReq.RequestUsbMode)
                     {
                         foreach (var value in new byte[] { 4, 8, 0 })
@@ -193,7 +275,7 @@ public sealed class UsbTests
                     Reply(new() { IoConfigSetResp = new() { Ok = true } });
                     break;
                 case Payload.Ping when !DropPong:
-                    Reply(new() { Pong = new() { Timestamp = request.Ping.Timestamp } });
+                    Reply(new() { Pong = new() { Timestamp = request.Ping.Timestamp, Mode = PongMode ?? mode } });
                     break;
             }
         }

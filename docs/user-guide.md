@@ -50,7 +50,8 @@ uv run python tools/serial_client.py --port /dev/tty.usbmodemXXXX monitor
 The Avalonia desktop app needs a USB connection only when configuring or monitoring
 the board. The ESP32 sends OSC directly to VRChat over the network; you can close
 the app and unplug the USB data connection once the ESP32 has another power source.
-The desktop app does not send OSC or run in the background.
+The desktop app does not send OSC or run in the background unless you start
+**PC relay** (step 6).
 
 Download the ZIP for your computer from [GitHub Releases](https://github.com/awaselab/OscForge/releases)
 when a desktop release is available. These Native AOT packages do not require
@@ -99,6 +100,18 @@ dotnet test desktop/OscForge.Usb.Tests
    mirroring values to USB. Stop the monitor before saving network settings.
    Stopping the monitor or disconnecting normally restores Standalone mode;
    on an unexpected disconnect the firmware falls back when keepalives expire.
+6. To send OSC from the PC instead of the ESP32, enter the relay target on
+   **Monitor** (default `127.0.0.1` port `9000`, VRChat on the same PC) and click
+   **Start PC relay**. The ESP32 stops its own OSC output and the app sends each
+   USB value unchanged; the monitor keeps updating and the counter shows sent
+   and failed messages. **Stop PC relay** or **Disconnect** stops the PC first and
+   then returns the ESP32 to direct OSC. If USB is unplugged or the app quits or
+   hangs, the PC stops sending and the ESP32 resumes direct OSC about 3 seconds
+   later (it needs power and its Wi-Fi network for that). Reconnecting does not
+   restart the relay automatically. Values from that gap are not resent, so a
+   button held during a disconnect can stay pressed in VRChat until it changes
+   again. Older firmware without PC relay support only starts the monitor and
+   keeps its own OSC output; flash the current firmware to use PC relay.
 
 On Windows, if the ESP32's COM port is present but connecting times out after
 using an older build or another serial tool, close the tool, unplug and replug

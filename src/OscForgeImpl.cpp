@@ -303,10 +303,10 @@ bool OscForgeImpl::send(const char* oscPath, int32_t value) {
       static_cast<uint8_t>(encoded >> 24U), static_cast<uint8_t>(encoded >> 16U),
       static_cast<uint8_t>(encoded >> 8U), static_cast<uint8_t>(encoded)};
   bool sent = false;
-  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+  if (sendsUsbValues()) {
     sent = sendUsbValue(oscPath, value);
   }
-  if (mode_ != OperationMode::UsbDirect) {
+  if (sendsDirectOsc()) {
     sent = sendOscMessage(oscPath, "i", payload, sizeof(payload)) || sent;
   }
   return sent;
@@ -324,10 +324,10 @@ bool OscForgeImpl::send(const char* oscPath, float value) {
       static_cast<uint8_t>(encoded >> 24U), static_cast<uint8_t>(encoded >> 16U),
       static_cast<uint8_t>(encoded >> 8U), static_cast<uint8_t>(encoded)};
   bool sent = false;
-  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+  if (sendsUsbValues()) {
     sent = sendUsbValue(oscPath, value);
   }
-  if (mode_ != OperationMode::UsbDirect) {
+  if (sendsDirectOsc()) {
     sent = sendOscMessage(oscPath, "f", payload, sizeof(payload)) || sent;
   }
   return sent;
@@ -341,10 +341,10 @@ bool OscForgeImpl::send(const char* oscPath, const char* value) {
   std::vector<uint8_t> payload;
   appendPaddedString(&payload, value);
   bool sent = false;
-  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+  if (sendsUsbValues()) {
     sent = sendUsbValue(oscPath, value);
   }
-  if (mode_ != OperationMode::UsbDirect) {
+  if (sendsDirectOsc()) {
     sent = sendOscMessage(oscPath, "s", payload.data(), payload.size()) || sent;
   }
   return sent;
@@ -356,10 +356,10 @@ bool OscForgeImpl::send(const char* oscPath, bool value) {
   }
 
   bool sent = false;
-  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+  if (sendsUsbValues()) {
     sent = sendUsbValue(oscPath, value);
   }
-  if (mode_ != OperationMode::UsbDirect) {
+  if (sendsDirectOsc()) {
     sent = sendOscMessage(oscPath, value ? "T" : "F", nullptr, 0U) || sent;
   }
   return sent;
@@ -376,10 +376,10 @@ bool OscForgeImpl::sendVector3(const char* oscPath, float x, float y, float z) {
   oscforge::encodeFloat32BigEndian(z, payload + 8U);
 
   bool sent = false;
-  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+  if (sendsUsbValues()) {
     sent = sendUsbVector3(oscPath, x, y, z);
   }
-  if (mode_ != OperationMode::UsbDirect) {
+  if (sendsDirectOsc()) {
     sent = sendOscMessage(oscPath, "fff", payload, sizeof(payload)) || sent;
   }
   return sent;
@@ -555,6 +555,15 @@ bool OscForgeImpl::isUsbDirectMode() const {
   return mode_ == OperationMode::UsbDirect;
 }
 
+bool OscForgeImpl::sendsUsbValues() const {
+  return mode_ != OperationMode::Standalone;
+}
+
+bool OscForgeImpl::sendsDirectOsc() const {
+  // In USB-only and PC relay modes the host owns OSC output; never send both.
+  return mode_ == OperationMode::Standalone || mode_ == OperationMode::Hybrid;
+}
+
 bool OscForgeImpl::handlePacket(const oscforge_OscForgePacket& packet) {
   switch (packet.which_payload) {
     case oscforge_OscForgePacket_osc_bundle_tag:
@@ -631,7 +640,9 @@ bool OscForgeImpl::handleOscBundle(const oscforge_OscBundle& bundle) {
 }
 
 bool OscForgeImpl::handleSyncRequest(const oscforge_SyncRequest& request) {
-  if (request.request_usb_mode) {
+  if (request.request_pc_relay) {
+    mode_ = OperationMode::PcRelay;
+  } else if (request.request_usb_mode) {
     mode_ = config_.wifiSsid.isEmpty() ? OperationMode::UsbDirect : OperationMode::Hybrid;
   } else {
     mode_ = OperationMode::Standalone;
@@ -656,6 +667,7 @@ bool OscForgeImpl::handlePing(const oscforge_Ping& ping) {
 
   oscforge_Pong pong = oscforge_Pong_init_default;
   pong.timestamp = ping.timestamp;
+  pong.mode = static_cast<oscforge_SyncResponse_OperationMode>(mode_);
 
   oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
   packet.sequence = nextSequence_++;

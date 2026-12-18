@@ -75,6 +75,7 @@ public sealed partial class MainWindow : Window
     private readonly List<IoBinding> bindings = [];
     private readonly DispatcherTimer monitorTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private UsbSession? session;
+    private OscUdpRelay? relay;
     private BoardInfoResponse? board;
     private Mode mode;
     private bool busy;
@@ -181,8 +182,9 @@ public sealed partial class MainWindow : Window
         {
             if (!busy && session == link)
             {
+                var wasRelaying = mode == Mode.ModePcRelay;
                 await ReleaseAsync(link);
-                Status.Text = $"USB connection lost: {ex.Message}";
+                Status.Text = $"USB connection lost: {ex.Message}" + (wasRelaying ? " " + RelayLostMessage : "");
                 UpdateControls();
             }
         }
@@ -222,6 +224,17 @@ public sealed partial class MainWindow : Window
         {
             // The caller or session observer displays the original error.
         }
+        finally { StopRelaySender(); }
+    }
+
+    private const string RelayLostMessage =
+        "PC relay stopped; the ESP32 resumes direct OSC after its 3-second keepalive timeout.";
+
+    private void StopRelaySender()
+    {
+        relay?.Dispose();
+        relay = null;
+        RelayStatus.Text = "";
     }
 
     private async Task DisconnectAsync()
@@ -263,7 +276,7 @@ public sealed partial class MainWindow : Window
     {
         var link = Connected();
         if (mode != Mode.ModeStandalone)
-            throw new InvalidDataException("Stop the monitor before saving network settings.");
+            throw new InvalidDataException("Stop the monitor or PC relay before saving network settings.");
         var device = ReadDeviceEditor();
         var wifi = new WifiConfig
         {
@@ -960,6 +973,38 @@ public sealed partial class MainWindow : Window
         };
     });
 
+    private async void ToggleRelay(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        var link = Connected();
+        if (mode == Mode.ModePcRelay)
+        {
+            // The USB session stops forwarding before this request reaches the device.
+            mode = (await link.SetMonitoringAsync(false)).Mode;
+            StopRelaySender();
+            Status.Text = "PC relay stopped. The ESP32 resumed direct OSC (Standalone mode).";
+            return;
+        }
+        var port = PortNumber(RelayPort, "Relay port");
+        var relaySender = await OscUdpRelay.CreateAsync(RelayHost.Text?.Trim() ?? "", port);
+        SyncResponse response;
+        try { response = await link.StartRelayAsync(relaySender.Send); }
+        catch
+        {
+            relaySender.Dispose();
+            throw;
+        }
+        mode = response.Mode;
+        if (mode != Mode.ModePcRelay)
+        {
+            relaySender.Dispose();
+            Status.Text = "This firmware does not support PC relay; the PC is not sending OSC. " +
+                "The monitor is running and the ESP32 keeps its own OSC output. Update the firmware to use PC relay.";
+            return;
+        }
+        relay = relaySender;
+        Status.Text = $"PC relay running to {relaySender.Target}. ESP32 direct OSC is stopped.";
+    });
+
     private void ClearMonitor(object? sender, RoutedEventArgs e) => ResetValues();
 
     private void ResetValues()
@@ -994,6 +1039,9 @@ public sealed partial class MainWindow : Window
                     row.CurrentValue = value.Value;
             }
         }
+        if (relay is { } active)
+            RelayStatus.Text = $"→ {active.Target} · sent {active.Sent}" +
+                (active.Failed == 0 ? "" : $" · failed {active.Failed}");
         var invalid = link.InvalidFrames;
         FrameWarnings.IsVisible = invalid != 0;
         FrameWarnings.Text = $"Discarded malformed USB frames: {invalid}";
@@ -1080,6 +1128,9 @@ public sealed partial class MainWindow : Window
         ConnectionButton.Content = session is null ? "Connect" : "Disconnect";
         Tools.IsEnabled = !busy && session is not null;
         MonitorButton.Content = mode == Mode.ModeStandalone ? "Start monitor" : "Stop monitor";
+        MonitorButton.IsEnabled = mode != Mode.ModePcRelay;
+        RelayButton.Content = mode == Mode.ModePcRelay ? "Stop PC relay" : "Start PC relay";
+        RelayHost.IsEnabled = RelayPort.IsEnabled = mode != Mode.ModePcRelay;
         UpdateBindingActions();
     }
 

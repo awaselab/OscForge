@@ -19,6 +19,35 @@ see [development](development.md).
   `HOST_INFO` plus its registered node tree over HTTP.
 - When a USB host has requested USB or hybrid mode, `send()` mirrors values as
   COBS-framed Protobuf packets. USB remains the config/debug control plane.
+
+### USB operating modes
+
+| Mode | Direct OSC from the ESP32 | Values over USB |
+| --- | --- | --- |
+| Standalone (default, no host) | Yes | No |
+| Hybrid (`request_usb_mode`, Wi-Fi SSID set) | Yes | Yes |
+| USB direct (`request_usb_mode`, no Wi-Fi SSID) | No | Yes |
+| PC relay (`request_pc_relay`) | No | Yes |
+
+- `SyncRequest.request_pc_relay` selects PC relay; the `SyncResponse` confirms
+  `MODE_PC_RELAY`. Firmware that predates this field ignores it and answers
+  with USB direct or Hybrid, so a host must not send OSC unless the response is
+  `MODE_PC_RELAY`.
+- Every non-Standalone mode needs a USB `Ping` at least every 3 seconds. After
+  3 seconds without one (USB unplugged, host app closed or hung), the firmware
+  returns to Standalone and resumes direct OSC with its stored settings.
+- `Pong.mode` reports the device's current mode so a host can detect that the
+  device has already fallen back.
+- The desktop relay never overlaps with direct OSC: it stops forwarding before
+  it sends any mode change, forwards only values received while the latest
+  acknowledged keepalive is less than 2 seconds old, and stops the USB session
+  if a `Pong` reports a mode other than PC relay. Values emitted before the
+  device confirmed PC relay, or while disconnected, are not replayed, and no
+  release or zero values are synthesized after a disconnect.
+- The relay sends each USB value as one OSC message with the same address,
+  argument types (`i`, `f`, `s`, `T`/`F`), values, and argument order. Vector3
+  values become `,fff`. Incoming OSC (for example digital outputs) is still
+  received by the ESP32 on `localPort`.
 - Wi-Fi and transport configuration are persisted in LittleFS.
 
 Multi-argument OSC support currently covers Vector3 messages only; OSC bundles

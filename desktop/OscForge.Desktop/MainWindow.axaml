@@ -27,7 +27,7 @@
             <TabItem Header="Network">
                 <ScrollViewer>
                     <StackPanel Margin="4,12,16,8" Spacing="12" MaxWidth="720">
-                        <TextBlock Text="The ESP32 sends OSC directly to VRChat. The desktop app does not send OSC."
+                        <TextBlock Text="The ESP32 sends OSC directly to VRChat. The desktop app sends OSC only while PC relay is running on the Monitor tab."
                                    TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button Content="Read from device" Click="ReadNetwork" />
@@ -183,14 +183,23 @@
             </TabItem>
 
             <TabItem Header="Monitor">
-                <Grid Margin="4,12,4,0" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+                <Grid Margin="4,12,4,0" RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="8">
                     <TextBlock Text="Latest value per OSC address, received over USB. Hybrid mode keeps direct OSC active."
                                TextWrapping="Wrap" />
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
                         <Button x:Name="MonitorButton" Content="Start monitor" Click="ToggleMonitor" />
                         <Button Content="Clear values" Click="ClearMonitor" />
                     </StackPanel>
-                    <ListBox Grid.Row="2" x:Name="MonitorValues" AutomationProperties.Name="Live OSC values">
+                    <TextBlock Grid.Row="2" TextWrapping="Wrap"
+                               Text="PC relay: the ESP32 stops sending OSC and this app sends the USB values unchanged. If USB or the app stops, the ESP32 resumes direct OSC after about 3 seconds." />
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Relay to" VerticalAlignment="Center" />
+                        <TextBox x:Name="RelayHost" Text="127.0.0.1" Width="160" AutomationProperties.Name="PC relay host" />
+                        <TextBox x:Name="RelayPort" Text="9000" Width="80" AutomationProperties.Name="PC relay port" />
+                        <Button x:Name="RelayButton" Content="Start PC relay" Click="ToggleRelay" />
+                        <TextBlock x:Name="RelayStatus" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <ListBox Grid.Row="4" x:Name="MonitorValues" AutomationProperties.Name="Live OSC values">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="local:MonitorRow">
                                 <Grid ColumnDefinitions="2*,2*,Auto" ColumnSpacing="10">

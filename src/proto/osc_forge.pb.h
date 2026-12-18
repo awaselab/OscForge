@@ -44,7 +44,8 @@ typedef enum _oscforge_IoValueType {
 typedef enum _oscforge_SyncResponse_OperationMode {
     oscforge_SyncResponse_OperationMode_MODE_STANDALONE = 0,
     oscforge_SyncResponse_OperationMode_MODE_USB_DIRECT = 1,
-    oscforge_SyncResponse_OperationMode_MODE_HYBRID = 2
+    oscforge_SyncResponse_OperationMode_MODE_HYBRID = 2,
+    oscforge_SyncResponse_OperationMode_MODE_PC_RELAY = 3
 } oscforge_SyncResponse_OperationMode;
 
 /* Struct definitions */
@@ -68,6 +69,9 @@ typedef struct _oscforge_OscBundle {
 typedef struct _oscforge_SyncRequest {
     uint32_t client_version;
     bool request_usb_mode;
+    /* Stop direct OSC and send values only over USB for the host to relay.
+ Firmware without this field ignores it and stays in USB/hybrid monitoring. */
+    bool request_pc_relay;
 } oscforge_SyncRequest;
 
 typedef struct _oscforge_SyncResponse {
@@ -82,6 +86,7 @@ typedef struct _oscforge_Ping {
 
 typedef struct _oscforge_Pong {
     uint32_t timestamp;
+    oscforge_SyncResponse_OperationMode mode;
 } oscforge_Pong;
 
 typedef struct _oscforge_DeviceConfig {
@@ -246,8 +251,8 @@ extern "C" {
 #define _oscforge_IoValueType_ARRAYSIZE ((oscforge_IoValueType)(oscforge_IoValueType_IO_VALUE_INT32+1))
 
 #define _oscforge_SyncResponse_OperationMode_MIN oscforge_SyncResponse_OperationMode_MODE_STANDALONE
-#define _oscforge_SyncResponse_OperationMode_MAX oscforge_SyncResponse_OperationMode_MODE_HYBRID
-#define _oscforge_SyncResponse_OperationMode_ARRAYSIZE ((oscforge_SyncResponse_OperationMode)(oscforge_SyncResponse_OperationMode_MODE_HYBRID+1))
+#define _oscforge_SyncResponse_OperationMode_MAX oscforge_SyncResponse_OperationMode_MODE_PC_RELAY
+#define _oscforge_SyncResponse_OperationMode_ARRAYSIZE ((oscforge_SyncResponse_OperationMode)(oscforge_SyncResponse_OperationMode_MODE_PC_RELAY+1))
 
 
 
@@ -255,6 +260,7 @@ extern "C" {
 #define oscforge_SyncResponse_mode_ENUMTYPE oscforge_SyncResponse_OperationMode
 
 
+#define oscforge_Pong_mode_ENUMTYPE oscforge_SyncResponse_OperationMode
 
 #define oscforge_DeviceConfig_transport_mode_ENUMTYPE oscforge_TransportMode
 
@@ -280,10 +286,10 @@ extern "C" {
 /* Initializer values for message structs */
 #define oscforge_OscParam_init_default           {"", 0, {0}}
 #define oscforge_OscBundle_init_default          {"", 0, {oscforge_OscParam_init_default, oscforge_OscParam_init_default, oscforge_OscParam_init_default, oscforge_OscParam_init_default, oscforge_OscParam_init_default, oscforge_OscParam_init_default, oscforge_OscParam_init_default, oscforge_OscParam_init_default}}
-#define oscforge_SyncRequest_init_default        {0, 0}
+#define oscforge_SyncRequest_init_default        {0, 0, 0}
 #define oscforge_SyncResponse_init_default       {0, _oscforge_SyncResponse_OperationMode_MIN, 0}
 #define oscforge_Ping_init_default               {0}
-#define oscforge_Pong_init_default               {0}
+#define oscforge_Pong_init_default               {0, _oscforge_SyncResponse_OperationMode_MIN}
 #define oscforge_DeviceConfig_init_default       {"", _oscforge_TransportMode_MIN, "", 0, 0, ""}
 #define oscforge_WifiConfig_init_default         {"", "", 0, "", "", ""}
 #define oscforge_ConfigGetRequest_init_default   {0}
@@ -302,10 +308,10 @@ extern "C" {
 #define oscforge_OscForgePacket_init_default     {0, 0, {oscforge_OscBundle_init_default}}
 #define oscforge_OscParam_init_zero              {"", 0, {0}}
 #define oscforge_OscBundle_init_zero             {"", 0, {oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero, oscforge_OscParam_init_zero}}
-#define oscforge_SyncRequest_init_zero           {0, 0}
+#define oscforge_SyncRequest_init_zero           {0, 0, 0}
 #define oscforge_SyncResponse_init_zero          {0, _oscforge_SyncResponse_OperationMode_MIN, 0}
 #define oscforge_Ping_init_zero                  {0}
-#define oscforge_Pong_init_zero                  {0}
+#define oscforge_Pong_init_zero                  {0, _oscforge_SyncResponse_OperationMode_MIN}
 #define oscforge_DeviceConfig_init_zero          {"", _oscforge_TransportMode_MIN, "", 0, 0, ""}
 #define oscforge_WifiConfig_init_zero            {"", "", 0, "", "", ""}
 #define oscforge_ConfigGetRequest_init_zero      {0}
@@ -333,11 +339,13 @@ extern "C" {
 #define oscforge_OscBundle_params_tag            2
 #define oscforge_SyncRequest_client_version_tag  1
 #define oscforge_SyncRequest_request_usb_mode_tag 2
+#define oscforge_SyncRequest_request_pc_relay_tag 3
 #define oscforge_SyncResponse_synced_tag         1
 #define oscforge_SyncResponse_mode_tag           2
 #define oscforge_SyncResponse_firmware_ver_tag   3
 #define oscforge_Ping_timestamp_tag              1
 #define oscforge_Pong_timestamp_tag              1
+#define oscforge_Pong_mode_tag                   2
 #define oscforge_DeviceConfig_device_name_tag    1
 #define oscforge_DeviceConfig_transport_mode_tag 2
 #define oscforge_DeviceConfig_osc_target_host_tag 3
@@ -432,7 +440,8 @@ X(a, STATIC,   REPEATED, MESSAGE,  params,            2)
 
 #define oscforge_SyncRequest_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   client_version,    1) \
-X(a, STATIC,   SINGULAR, BOOL,     request_usb_mode,   2)
+X(a, STATIC,   SINGULAR, BOOL,     request_usb_mode,   2) \
+X(a, STATIC,   SINGULAR, BOOL,     request_pc_relay,   3)
 #define oscforge_SyncRequest_CALLBACK NULL
 #define oscforge_SyncRequest_DEFAULT NULL
 
@@ -449,7 +458,8 @@ X(a, STATIC,   SINGULAR, UINT32,   timestamp,         1)
 #define oscforge_Ping_DEFAULT NULL
 
 #define oscforge_Pong_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, UINT32,   timestamp,         1)
+X(a, STATIC,   SINGULAR, UINT32,   timestamp,         1) \
+X(a, STATIC,   SINGULAR, UENUM,    mode,              2)
 #define oscforge_Pong_CALLBACK NULL
 #define oscforge_Pong_DEFAULT NULL
 
@@ -683,8 +693,8 @@ extern const pb_msgdesc_t oscforge_OscForgePacket_msg;
 #define oscforge_OscParam_size                   98
 #define oscforge_PinInfo_size                    25
 #define oscforge_Ping_size                       6
-#define oscforge_Pong_size                       6
-#define oscforge_SyncRequest_size                8
+#define oscforge_Pong_size                       8
+#define oscforge_SyncRequest_size                10
 #define oscforge_SyncResponse_size               10
 #define oscforge_WifiConfig_size                 199
 

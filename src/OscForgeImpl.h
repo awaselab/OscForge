@@ -20,6 +20,7 @@ class OscForgeImpl {
    Standalone = 0,
    UsbDirect = 1,
    Hybrid = 2,
+   PcRelay = 3,
  };
 
  struct OscNode {
@@ -72,6 +73,8 @@ class OscForgeImpl {
  bool isUsbDirectMode() const;
 
  private:
+ bool sendsUsbValues() const;
+ bool sendsDirectOsc() const;
  bool handlePacket(const oscforge_OscForgePacket& packet);
  bool handleOscBundle(const oscforge_OscBundle& bundle);
  bool handleSyncRequest(const oscforge_SyncRequest& request);
