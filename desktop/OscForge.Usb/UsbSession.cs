@@ -54,10 +54,11 @@ public sealed class UsbSession : IAsyncDisposable
 
     public static Task<UsbSession> OpenAsync(string name) => Task.Run(() =>
     {
-        // ESP32 USB-Serial-JTAG resets when RTS is high and DTR is low; keep both high like pyserial.
+        // Windows usbser can leave RTS asserted and DTR deasserted on close, holding the ESP32 in reset.
+        // Keep RTS deasserted on Windows and preserve the existing line settings elsewhere.
         var port = new SerialPort(name, 115200)
         {
-            ReadTimeout = 50, WriteTimeout = 500, DtrEnable = true, RtsEnable = true
+            ReadTimeout = 50, WriteTimeout = 500, DtrEnable = true, RtsEnable = !OperatingSystem.IsWindows()
         };
         try
         {

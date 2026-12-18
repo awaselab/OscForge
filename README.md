@@ -195,6 +195,11 @@ dotnet test desktop/OscForge.Usb.Tests
    Stopping the monitor or disconnecting normally restores Standalone mode;
    on an unexpected disconnect the firmware falls back when keepalives expire.
 
+On Windows, if the ESP32's COM port is present but connecting times out after
+using an older build or another serial tool, close the tool, unplug and replug
+the board, then refresh ports and reconnect. An asserted RTS line can leave the
+ESP32-C3 held in reset; OscForge Desktop leaves RTS deasserted on Windows.
+
 If a save times out, reconnect and read the settings before retrying: the device
 may already have applied the write.
 
