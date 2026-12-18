@@ -176,11 +176,12 @@ IO_MODES = {
     "digital_out": "IO_MODE_DIGITAL_OUTPUT",
 }
 IO_PULLS = {"none": "IO_PULL_NONE", "up": "IO_PULL_UP", "down": "IO_PULL_DOWN"}
+IO_VALUE_TYPES = {"bool": "IO_VALUE_BOOL", "int32": "IO_VALUE_INT32"}
 
 
 def _require_choice(data: dict, key: str, choices: dict, default: str) -> str:
     value = data.get(key, default)
-    if value not in choices:
+    if not isinstance(value, str) or value not in choices:
         raise ValueError(f"`{key}` must be one of: {', '.join(choices)}.")
     return choices[value]
 
@@ -279,6 +280,11 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
             raise ValueError(f"bindings[{index}].pin is required.")
         binding.mode = getattr(proto, _require_choice(item, "mode", IO_MODES, "digital_in"))
         binding.pull = getattr(proto, _require_choice(item, "pull", IO_PULLS, "none"))
+        binding.value_type = getattr(
+            proto, _require_choice(item, "value_type", IO_VALUE_TYPES, "bool")
+        )
+        if binding.mode != proto.IO_MODE_DIGITAL_INPUT and binding.value_type != proto.IO_VALUE_BOOL:
+            raise ValueError(f"bindings[{index}]: int32 is only supported for digital input.")
         binding.inverted = _require_bool(item, "inverted", False)
         binding.debounce_ms = _require_timing(item, "debounce_ms", 20)
         binding.interval_ms = _require_timing(item, "interval_ms", 0)

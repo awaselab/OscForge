@@ -26,8 +26,9 @@ OSC bundles with multiple arguments are not supported yet.
 OSC target, and GPIO bindings over USB without writing any code. GPIO bindings
 are stored in LittleFS and turned into OSC nodes automatically:
 
-- `digital_in`: reads a pin, debounces it, and sends an OSC bool on change
-  (and every `interval_ms` when it is non-zero). OSCQuery `ACCESS` is read-only.
+- `digital_in`: reads a pin, debounces it, and sends an OSC bool (default) or
+  int32 (`0`/`1`) on change (and every `interval_ms` when it is non-zero).
+  OSCQuery `ACCESS` is read-only.
 - `digital_out`: drives a pin from received OSC bools. OSCQuery `ACCESS` is
   write-only.
 - `inverted` flips the logical value, e.g. for buttons wired to GND with a pull-up.
@@ -140,8 +141,30 @@ password is treated as empty. Use `--no-persist` for a temporary test setting.
 Binding fields: `pin` (GPIO number), `mode` (`digital_in` / `digital_out` /
 `disabled`), `pull` (`none` / `up` / `down`, inputs only), `inverted`,
 `debounce_ms` (default 20), `interval_ms` (default 0 = on change only),
-`osc_path` (max 47 UTF-8 bytes), and `description` (max 31 UTF-8 bytes).
+`osc_path` (max 47 UTF-8 bytes), `description` (max 31 UTF-8 bytes), and
+`value_type` (`bool`, the default, or `int32` for `digital_in` only).
 Up to 16 bindings are supported. Sending an empty `bindings` array clears them.
+
+For example, a button connected between GPIO3 and GND can send the integer
+values required by VRChat's `/input/Jump`:
+
+```json
+{
+  "bindings": [
+    {
+      "pin": 3,
+      "mode": "digital_in",
+      "pull": "up",
+      "inverted": true,
+      "osc_path": "/input/Jump",
+      "value_type": "int32"
+    }
+  ]
+}
+```
+
+Inputs send on changes; with `interval_ms` set to zero, the initial state is
+not sent until it changes. Existing bindings without `value_type` remain bool.
 
 `transport_mode`:
 - `oscquery`: discovers `_oscjson._tcp` services using mDNS, reads each

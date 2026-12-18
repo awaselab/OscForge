@@ -24,21 +24,23 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15proto/osc_forge.proto\x12\x08oscforge\"o\n\x08OscParam\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x11\n\x07val_int\x18\x02 \x01(\x05H\x00\x12\x13\n\tval_float\x18\x03 \x01(\x02H\x00\x12\x11\n\x07val_str\x18\x04 \x01(\tH\x00\x12\x12\n\x08val_bool\x18\x05 \x01(\x08H\x00\x42\x07\n\x05value\"@\n\tOscBundle\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\x12\"\n\x06params\x18\x02 \x03(\x0b\x32\x12.oscforge.OscParam\"?\n\x0bSyncRequest\x12\x16\n\x0e\x63lient_version\x18\x01 \x01(\r\x12\x18\n\x10request_usb_mode\x18\x02 \x01(\x08\"\xb4\x01\n\x0cSyncResponse\x12\x0e\n\x06synced\x18\x01 \x01(\x08\x12\x32\n\x04mode\x18\x02 \x01(\x0e\x32$.oscforge.SyncResponse.OperationMode\x12\x14\n\x0c\x66irmware_ver\x18\x03 \x01(\r\"J\n\rOperationMode\x12\x13\n\x0fMODE_STANDALONE\x10\x00\x12\x13\n\x0fMODE_USB_DIRECT\x10\x01\x12\x0f\n\x0bMODE_HYBRID\x10\x02\"\x19\n\x04Ping\x12\x11\n\ttimestamp\x18\x01 \x01(\r\"\x19\n\x04Pong\x12\x11\n\ttimestamp\x18\x01 \x01(\r\"\xbe\x01\n\x0c\x44\x65viceConfig\x12\x13\n\x0b\x64\x65vice_name\x18\x01 \x01(\t\x12/\n\x0etransport_mode\x18\x02 \x01(\x0e\x32\x17.oscforge.TransportMode\x12\x17\n\x0fosc_target_host\x18\x03 \x01(\t\x12\x17\n\x0fosc_target_port\x18\x04 \x01(\r\x12\x16\n\x0eosc_local_port\x18\x05 \x01(\r\x12\x1e\n\x16osc_query_service_name\x18\x06 \x01(\t\"w\n\nWifiConfig\x12\x0c\n\x04ssid\x18\x01 \x01(\t\x12\x10\n\x08password\x18\x02 \x01(\t\x12\x10\n\x08use_dhcp\x18\x03 \x01(\x08\x12\x11\n\tstatic_ip\x18\x04 \x01(\t\x12\x13\n\x0bsubnet_mask\x18\x05 \x01(\t\x12\x0f\n\x07gateway\x18\x06 \x01(\t\"-\n\x10\x43onfigGetRequest\x12\x19\n\x11include_sensitive\x18\x01 \x01(\x08\"|\n\x11\x43onfigGetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12&\n\x06\x64\x65vice\x18\x02 \x01(\x0b\x32\x16.oscforge.DeviceConfig\x12\"\n\x04wifi\x18\x03 \x01(\x0b\x32\x14.oscforge.WifiConfig\x12\x0f\n\x07message\x18\x04 \x01(\t\"o\n\x10\x43onfigSetRequest\x12&\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x16.oscforge.DeviceConfig\x12\"\n\x04wifi\x18\x02 \x01(\x0b\x32\x14.oscforge.WifiConfig\x12\x0f\n\x07persist\x18\x03 \x01(\x08\"0\n\x11\x43onfigSetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"\xbb\x01\n\tIoBinding\x12\x0b\n\x03pin\x18\x01 \x01(\r\x12\x1e\n\x04mode\x18\x02 \x01(\x0e\x32\x10.oscforge.IoMode\x12\x1e\n\x04pull\x18\x03 \x01(\x0e\x32\x10.oscforge.IoPull\x12\x10\n\x08inverted\x18\x04 \x01(\x08\x12\x13\n\x0b\x64\x65\x62ounce_ms\x18\x05 \x01(\r\x12\x10\n\x08osc_path\x18\x06 \x01(\t\x12\x13\n\x0binterval_ms\x18\x07 \x01(\r\x12\x13\n\x0b\x64\x65scription\x18\x08 \x01(\t\"I\n\x08IoConfig\x12\x16\n\x0eschema_version\x18\x01 \x01(\r\x12%\n\x08\x62indings\x18\x02 \x03(\x0b\x32\x13.oscforge.IoBinding\"\x14\n\x12IoConfigGetRequest\"V\n\x13IoConfigGetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\"\n\x06\x63onfig\x18\x02 \x01(\x0b\x32\x12.oscforge.IoConfig\x12\x0f\n\x07message\x18\x03 \x01(\t\"I\n\x12IoConfigSetRequest\x12\"\n\x06\x63onfig\x18\x01 \x01(\x0b\x32\x12.oscforge.IoConfig\x12\x0f\n\x07persist\x18\x02 \x01(\x08\"2\n\x13IoConfigSetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"r\n\x07PinInfo\x12\x0c\n\x04gpio\x18\x01 \x01(\r\x12\r\n\x05label\x18\x02 \x01(\t\x12\x11\n\tcan_input\x18\x03 \x01(\x08\x12\x12\n\ncan_output\x18\x04 \x01(\x08\x12\x10\n\x08has_pull\x18\x05 \x01(\x08\x12\x11\n\tstrapping\x18\x06 \x01(\x08\"\x12\n\x10\x42oardInfoRequest\"o\n\x11\x42oardInfoResponse\x12\r\n\x05\x62oard\x18\x01 \x01(\t\x12\x14\n\x0c\x66irmware_ver\x18\x02 \x01(\r\x12\x14\n\x0cmax_bindings\x18\x03 \x01(\r\x12\x1f\n\x04pins\x18\x04 \x03(\x0b\x32\x11.oscforge.PinInfo\"\xaa\x06\n\x0eOscForgePacket\x12\x10\n\x08sequence\x18\x01 \x01(\r\x12)\n\nosc_bundle\x18\x02 \x01(\x0b\x32\x13.oscforge.OscBundleH\x00\x12)\n\x08sync_req\x18\x03 \x01(\x0b\x32\x15.oscforge.SyncRequestH\x00\x12+\n\tsync_resp\x18\x04 \x01(\x0b\x32\x16.oscforge.SyncResponseH\x00\x12\x1e\n\x04ping\x18\x05 \x01(\x0b\x32\x0e.oscforge.PingH\x00\x12\x1e\n\x04pong\x18\x06 \x01(\x0b\x32\x0e.oscforge.PongH\x00\x12\x34\n\x0e\x63onfig_get_req\x18\x07 \x01(\x0b\x32\x1a.oscforge.ConfigGetRequestH\x00\x12\x36\n\x0f\x63onfig_get_resp\x18\x08 \x01(\x0b\x32\x1b.oscforge.ConfigGetResponseH\x00\x12\x34\n\x0e\x63onfig_set_req\x18\t \x01(\x0b\x32\x1a.oscforge.ConfigSetRequestH\x00\x12\x36\n\x0f\x63onfig_set_resp\x18\n \x01(\x0b\x32\x1b.oscforge.ConfigSetResponseH\x00\x12\x39\n\x11io_config_get_req\x18\x0b \x01(\x0b\x32\x1c.oscforge.IoConfigGetRequestH\x00\x12;\n\x12io_config_get_resp\x18\x0c \x01(\x0b\x32\x1d.oscforge.IoConfigGetResponseH\x00\x12\x39\n\x11io_config_set_req\x18\r \x01(\x0b\x32\x1c.oscforge.IoConfigSetRequestH\x00\x12;\n\x12io_config_set_resp\x18\x0e \x01(\x0b\x32\x1d.oscforge.IoConfigSetResponseH\x00\x12\x34\n\x0e\x62oard_info_req\x18\x0f \x01(\x0b\x32\x1a.oscforge.BoardInfoRequestH\x00\x12\x36\n\x0f\x62oard_info_resp\x18\x10 \x01(\x0b\x32\x1b.oscforge.BoardInfoResponseH\x00\x42\t\n\x07payload*L\n\x07OscType\x12\x0e\n\nTYPE_INT32\x10\x00\x12\x0e\n\nTYPE_FLOAT\x10\x01\x12\x0f\n\x0bTYPE_STRING\x10\x02\x12\x10\n\x0cTYPE_BOOLEAN\x10\x03*A\n\rTransportMode\x12\x16\n\x12TRANSPORT_OSCQUERY\x10\x00\x12\x18\n\x14TRANSPORT_DIRECT_UDP\x10\x01*U\n\x06IoMode\x12\x14\n\x10IO_MODE_DISABLED\x10\x00\x12\x19\n\x15IO_MODE_DIGITAL_INPUT\x10\x01\x12\x1a\n\x16IO_MODE_DIGITAL_OUTPUT\x10\x02*<\n\x06IoPull\x12\x10\n\x0cIO_PULL_NONE\x10\x00\x12\x0e\n\nIO_PULL_UP\x10\x01\x12\x10\n\x0cIO_PULL_DOWN\x10\x02\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15proto/osc_forge.proto\x12\x08oscforge\"o\n\x08OscParam\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x11\n\x07val_int\x18\x02 \x01(\x05H\x00\x12\x13\n\tval_float\x18\x03 \x01(\x02H\x00\x12\x11\n\x07val_str\x18\x04 \x01(\tH\x00\x12\x12\n\x08val_bool\x18\x05 \x01(\x08H\x00\x42\x07\n\x05value\"@\n\tOscBundle\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\x12\"\n\x06params\x18\x02 \x03(\x0b\x32\x12.oscforge.OscParam\"?\n\x0bSyncRequest\x12\x16\n\x0e\x63lient_version\x18\x01 \x01(\r\x12\x18\n\x10request_usb_mode\x18\x02 \x01(\x08\"\xb4\x01\n\x0cSyncResponse\x12\x0e\n\x06synced\x18\x01 \x01(\x08\x12\x32\n\x04mode\x18\x02 \x01(\x0e\x32$.oscforge.SyncResponse.OperationMode\x12\x14\n\x0c\x66irmware_ver\x18\x03 \x01(\r\"J\n\rOperationMode\x12\x13\n\x0fMODE_STANDALONE\x10\x00\x12\x13\n\x0fMODE_USB_DIRECT\x10\x01\x12\x0f\n\x0bMODE_HYBRID\x10\x02\"\x19\n\x04Ping\x12\x11\n\ttimestamp\x18\x01 \x01(\r\"\x19\n\x04Pong\x12\x11\n\ttimestamp\x18\x01 \x01(\r\"\xbe\x01\n\x0c\x44\x65viceConfig\x12\x13\n\x0b\x64\x65vice_name\x18\x01 \x01(\t\x12/\n\x0etransport_mode\x18\x02 \x01(\x0e\x32\x17.oscforge.TransportMode\x12\x17\n\x0fosc_target_host\x18\x03 \x01(\t\x12\x17\n\x0fosc_target_port\x18\x04 \x01(\r\x12\x16\n\x0eosc_local_port\x18\x05 \x01(\r\x12\x1e\n\x16osc_query_service_name\x18\x06 \x01(\t\"w\n\nWifiConfig\x12\x0c\n\x04ssid\x18\x01 \x01(\t\x12\x10\n\x08password\x18\x02 \x01(\t\x12\x10\n\x08use_dhcp\x18\x03 \x01(\x08\x12\x11\n\tstatic_ip\x18\x04 \x01(\t\x12\x13\n\x0bsubnet_mask\x18\x05 \x01(\t\x12\x0f\n\x07gateway\x18\x06 \x01(\t\"-\n\x10\x43onfigGetRequest\x12\x19\n\x11include_sensitive\x18\x01 \x01(\x08\"|\n\x11\x43onfigGetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12&\n\x06\x64\x65vice\x18\x02 \x01(\x0b\x32\x16.oscforge.DeviceConfig\x12\"\n\x04wifi\x18\x03 \x01(\x0b\x32\x14.oscforge.WifiConfig\x12\x0f\n\x07message\x18\x04 \x01(\t\"o\n\x10\x43onfigSetRequest\x12&\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x16.oscforge.DeviceConfig\x12\"\n\x04wifi\x18\x02 \x01(\x0b\x32\x14.oscforge.WifiConfig\x12\x0f\n\x07persist\x18\x03 \x01(\x08\"0\n\x11\x43onfigSetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"\xe6\x01\n\tIoBinding\x12\x0b\n\x03pin\x18\x01 \x01(\r\x12\x1e\n\x04mode\x18\x02 \x01(\x0e\x32\x10.oscforge.IoMode\x12\x1e\n\x04pull\x18\x03 \x01(\x0e\x32\x10.oscforge.IoPull\x12\x10\n\x08inverted\x18\x04 \x01(\x08\x12\x13\n\x0b\x64\x65\x62ounce_ms\x18\x05 \x01(\r\x12\x10\n\x08osc_path\x18\x06 \x01(\t\x12\x13\n\x0binterval_ms\x18\x07 \x01(\r\x12\x13\n\x0b\x64\x65scription\x18\x08 \x01(\t\x12)\n\nvalue_type\x18\t \x01(\x0e\x32\x15.oscforge.IoValueType\"I\n\x08IoConfig\x12\x16\n\x0eschema_version\x18\x01 \x01(\r\x12%\n\x08\x62indings\x18\x02 \x03(\x0b\x32\x13.oscforge.IoBinding\"\x14\n\x12IoConfigGetRequest\"V\n\x13IoConfigGetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\"\n\x06\x63onfig\x18\x02 \x01(\x0b\x32\x12.oscforge.IoConfig\x12\x0f\n\x07message\x18\x03 \x01(\t\"I\n\x12IoConfigSetRequest\x12\"\n\x06\x63onfig\x18\x01 \x01(\x0b\x32\x12.oscforge.IoConfig\x12\x0f\n\x07persist\x18\x02 \x01(\x08\"2\n\x13IoConfigSetResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"r\n\x07PinInfo\x12\x0c\n\x04gpio\x18\x01 \x01(\r\x12\r\n\x05label\x18\x02 \x01(\t\x12\x11\n\tcan_input\x18\x03 \x01(\x08\x12\x12\n\ncan_output\x18\x04 \x01(\x08\x12\x10\n\x08has_pull\x18\x05 \x01(\x08\x12\x11\n\tstrapping\x18\x06 \x01(\x08\"\x12\n\x10\x42oardInfoRequest\"o\n\x11\x42oardInfoResponse\x12\r\n\x05\x62oard\x18\x01 \x01(\t\x12\x14\n\x0c\x66irmware_ver\x18\x02 \x01(\r\x12\x14\n\x0cmax_bindings\x18\x03 \x01(\r\x12\x1f\n\x04pins\x18\x04 \x03(\x0b\x32\x11.oscforge.PinInfo\"\xaa\x06\n\x0eOscForgePacket\x12\x10\n\x08sequence\x18\x01 \x01(\r\x12)\n\nosc_bundle\x18\x02 \x01(\x0b\x32\x13.oscforge.OscBundleH\x00\x12)\n\x08sync_req\x18\x03 \x01(\x0b\x32\x15.oscforge.SyncRequestH\x00\x12+\n\tsync_resp\x18\x04 \x01(\x0b\x32\x16.oscforge.SyncResponseH\x00\x12\x1e\n\x04ping\x18\x05 \x01(\x0b\x32\x0e.oscforge.PingH\x00\x12\x1e\n\x04pong\x18\x06 \x01(\x0b\x32\x0e.oscforge.PongH\x00\x12\x34\n\x0e\x63onfig_get_req\x18\x07 \x01(\x0b\x32\x1a.oscforge.ConfigGetRequestH\x00\x12\x36\n\x0f\x63onfig_get_resp\x18\x08 \x01(\x0b\x32\x1b.oscforge.ConfigGetResponseH\x00\x12\x34\n\x0e\x63onfig_set_req\x18\t \x01(\x0b\x32\x1a.oscforge.ConfigSetRequestH\x00\x12\x36\n\x0f\x63onfig_set_resp\x18\n \x01(\x0b\x32\x1b.oscforge.ConfigSetResponseH\x00\x12\x39\n\x11io_config_get_req\x18\x0b \x01(\x0b\x32\x1c.oscforge.IoConfigGetRequestH\x00\x12;\n\x12io_config_get_resp\x18\x0c \x01(\x0b\x32\x1d.oscforge.IoConfigGetResponseH\x00\x12\x39\n\x11io_config_set_req\x18\r \x01(\x0b\x32\x1c.oscforge.IoConfigSetRequestH\x00\x12;\n\x12io_config_set_resp\x18\x0e \x01(\x0b\x32\x1d.oscforge.IoConfigSetResponseH\x00\x12\x34\n\x0e\x62oard_info_req\x18\x0f \x01(\x0b\x32\x1a.oscforge.BoardInfoRequestH\x00\x12\x36\n\x0f\x62oard_info_resp\x18\x10 \x01(\x0b\x32\x1b.oscforge.BoardInfoResponseH\x00\x42\t\n\x07payload*L\n\x07OscType\x12\x0e\n\nTYPE_INT32\x10\x00\x12\x0e\n\nTYPE_FLOAT\x10\x01\x12\x0f\n\x0bTYPE_STRING\x10\x02\x12\x10\n\x0cTYPE_BOOLEAN\x10\x03*A\n\rTransportMode\x12\x16\n\x12TRANSPORT_OSCQUERY\x10\x00\x12\x18\n\x14TRANSPORT_DIRECT_UDP\x10\x01*U\n\x06IoMode\x12\x14\n\x10IO_MODE_DISABLED\x10\x00\x12\x19\n\x15IO_MODE_DIGITAL_INPUT\x10\x01\x12\x1a\n\x16IO_MODE_DIGITAL_OUTPUT\x10\x02*<\n\x06IoPull\x12\x10\n\x0cIO_PULL_NONE\x10\x00\x12\x0e\n\nIO_PULL_UP\x10\x01\x12\x10\n\x0cIO_PULL_DOWN\x10\x02*4\n\x0bIoValueType\x12\x11\n\rIO_VALUE_BOOL\x10\x00\x12\x12\n\x0eIO_VALUE_INT32\x10\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'proto.osc_forge_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_OSCTYPE']._serialized_start=2730
-  _globals['_OSCTYPE']._serialized_end=2806
-  _globals['_TRANSPORTMODE']._serialized_start=2808
-  _globals['_TRANSPORTMODE']._serialized_end=2873
-  _globals['_IOMODE']._serialized_start=2875
-  _globals['_IOMODE']._serialized_end=2960
-  _globals['_IOPULL']._serialized_start=2962
-  _globals['_IOPULL']._serialized_end=3022
+  _globals['_OSCTYPE']._serialized_start=2773
+  _globals['_OSCTYPE']._serialized_end=2849
+  _globals['_TRANSPORTMODE']._serialized_start=2851
+  _globals['_TRANSPORTMODE']._serialized_end=2916
+  _globals['_IOMODE']._serialized_start=2918
+  _globals['_IOMODE']._serialized_end=3003
+  _globals['_IOPULL']._serialized_start=3005
+  _globals['_IOPULL']._serialized_end=3065
+  _globals['_IOVALUETYPE']._serialized_start=3067
+  _globals['_IOVALUETYPE']._serialized_end=3119
   _globals['_OSCPARAM']._serialized_start=35
   _globals['_OSCPARAM']._serialized_end=146
   _globals['_OSCBUNDLE']._serialized_start=148
@@ -66,23 +68,23 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_CONFIGSETRESPONSE']._serialized_start=1116
   _globals['_CONFIGSETRESPONSE']._serialized_end=1164
   _globals['_IOBINDING']._serialized_start=1167
-  _globals['_IOBINDING']._serialized_end=1354
-  _globals['_IOCONFIG']._serialized_start=1356
-  _globals['_IOCONFIG']._serialized_end=1429
-  _globals['_IOCONFIGGETREQUEST']._serialized_start=1431
-  _globals['_IOCONFIGGETREQUEST']._serialized_end=1451
-  _globals['_IOCONFIGGETRESPONSE']._serialized_start=1453
-  _globals['_IOCONFIGGETRESPONSE']._serialized_end=1539
-  _globals['_IOCONFIGSETREQUEST']._serialized_start=1541
-  _globals['_IOCONFIGSETREQUEST']._serialized_end=1614
-  _globals['_IOCONFIGSETRESPONSE']._serialized_start=1616
-  _globals['_IOCONFIGSETRESPONSE']._serialized_end=1666
-  _globals['_PININFO']._serialized_start=1668
-  _globals['_PININFO']._serialized_end=1782
-  _globals['_BOARDINFOREQUEST']._serialized_start=1784
-  _globals['_BOARDINFOREQUEST']._serialized_end=1802
-  _globals['_BOARDINFORESPONSE']._serialized_start=1804
-  _globals['_BOARDINFORESPONSE']._serialized_end=1915
-  _globals['_OSCFORGEPACKET']._serialized_start=1918
-  _globals['_OSCFORGEPACKET']._serialized_end=2728
+  _globals['_IOBINDING']._serialized_end=1397
+  _globals['_IOCONFIG']._serialized_start=1399
+  _globals['_IOCONFIG']._serialized_end=1472
+  _globals['_IOCONFIGGETREQUEST']._serialized_start=1474
+  _globals['_IOCONFIGGETREQUEST']._serialized_end=1494
+  _globals['_IOCONFIGGETRESPONSE']._serialized_start=1496
+  _globals['_IOCONFIGGETRESPONSE']._serialized_end=1582
+  _globals['_IOCONFIGSETREQUEST']._serialized_start=1584
+  _globals['_IOCONFIGSETREQUEST']._serialized_end=1657
+  _globals['_IOCONFIGSETRESPONSE']._serialized_start=1659
+  _globals['_IOCONFIGSETRESPONSE']._serialized_end=1709
+  _globals['_PININFO']._serialized_start=1711
+  _globals['_PININFO']._serialized_end=1825
+  _globals['_BOARDINFOREQUEST']._serialized_start=1827
+  _globals['_BOARDINFOREQUEST']._serialized_end=1845
+  _globals['_BOARDINFORESPONSE']._serialized_start=1847
+  _globals['_BOARDINFORESPONSE']._serialized_end=1958
+  _globals['_OSCFORGEPACKET']._serialized_start=1961
+  _globals['_OSCFORGEPACKET']._serialized_end=2771
 # @@protoc_insertion_point(module_scope)

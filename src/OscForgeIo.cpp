@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "BoardProfile.h"
+#include "OscForgeDigitalInput.h"
 #include "OscForgeImpl.h"
 
 namespace {
@@ -50,11 +51,21 @@ bool isValidOscPath(const char* path) {
 bool OscForgeImpl::validateIoConfig(const oscforge_IoConfig& config, String* error) const {
   for (pb_size_t index = 0; index < config.bindings_count; ++index) {
     const oscforge_IoBinding& binding = config.bindings[index];
+    const String prefix = String("binding ") + static_cast<unsigned>(index) + ": ";
+    if (binding.value_type != oscforge_IoValueType_IO_VALUE_BOOL &&
+        binding.value_type != oscforge_IoValueType_IO_VALUE_INT32) {
+      *error = prefix + "unsupported value type";
+      return false;
+    }
+    if (binding.mode != oscforge_IoMode_IO_MODE_DIGITAL_INPUT &&
+        binding.value_type == oscforge_IoValueType_IO_VALUE_INT32) {
+      *error = prefix + "int32 is only supported for digital input";
+      return false;
+    }
     if (!isEnabled(binding)) {
       continue;
     }
 
-    const String prefix = String("binding ") + static_cast<unsigned>(index) + ": ";
     const oscforge::BoardPin* pin = oscforge::findBoardPin(binding.pin);
     if (pin == nullptr) {
       *error = prefix + "GPIO" + static_cast<unsigned>(binding.pin) + " is not usable on this board";
@@ -158,7 +169,9 @@ void OscForgeImpl::applyIoConfig(const oscforge_IoConfig& config) {
 
     OscNode node;
     node.path = binding.osc_path;
-    node.type = OscForge::OscType::Boolean;
+    node.type = isInput && binding.value_type == oscforge_IoValueType_IO_VALUE_INT32
+                    ? OscForge::OscType::Int32
+                    : OscForge::OscType::Boolean;
     node.description = binding.description;
     node.managed = true;
     // OSCQuery ACCESS: 1 = read-only (device reports), 2 = write-only (device accepts).
@@ -241,7 +254,9 @@ void OscForgeImpl::updateIo() {
     }
     if (changed || periodic) {
       runtime.lastSentMs = now;
-      send(binding.osc_path, runtime.stableLevel);
+      oscforge::sendDigitalInputValue(
+          *this, binding.osc_path, runtime.stableLevel,
+          binding.value_type == oscforge_IoValueType_IO_VALUE_INT32);
     }
   }
 }
