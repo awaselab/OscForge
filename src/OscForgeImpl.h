@@ -9,6 +9,7 @@
 
 #include "OscForge.h"
 #include "OscForgeRotaryEncoder.h"
+#include "OscForgeVector3.h"
 #include "proto/osc_forge.pb.h"
 
 class WiFiServer;
@@ -49,6 +50,7 @@ class OscForgeImpl {
  bool processIncomingByte(uint8_t value);
 
  void addNode(const char* oscPath, OscForge::OscType type, const char* description);
+ bool sendVector3(const char* oscPath, float x, float y, float z);
  bool send(const char* oscPath, int32_t value);
  bool send(const char* oscPath, float value);
  bool send(const char* oscPath, const char* value);
@@ -57,6 +59,7 @@ class OscForgeImpl {
  void onReceive(OscForge::OscFloatCallback callback);
  void onReceive(OscForge::OscStringCallback callback);
  void onReceive(OscForge::OscBoolCallback callback);
+ void onReceive(OscForge::OscVector3Callback callback);
 
  bool sendSyncRequest(bool requestUsbMode, uint32_t clientVersion = 1U);
  bool sendPing();
@@ -87,11 +90,13 @@ class OscForgeImpl {
  void updateIo();
  bool applyIoOutput(const char* oscPath, bool value);
  bool dispatchBool(const char* oscPath, bool value);
+ bool dispatchVector3(const char* oscPath, const oscforge::Vector3& value);
  bool sendPacketMessage(const oscforge_OscForgePacket& packet);
  bool sendUsbValue(const char* oscPath, int32_t value);
  bool sendUsbValue(const char* oscPath, float value);
  bool sendUsbValue(const char* oscPath, const char* value);
  bool sendUsbValue(const char* oscPath, bool value);
+ bool sendUsbVector3(const char* oscPath, float x, float y, float z);
  bool decodeFrame();
  bool writeFrame(const uint8_t* payload, size_t payloadLength);
  bool ensureFilesystemMounted();
@@ -125,6 +130,7 @@ class OscForgeImpl {
  OscForge::OscFloatCallback floatReceiveCallback_ = nullptr;
  OscForge::OscStringCallback stringReceiveCallback_ = nullptr;
  OscForge::OscBoolCallback boolReceiveCallback_ = nullptr;
+ OscForge::OscVector3Callback vector3ReceiveCallback_ = nullptr;
  OperationMode mode_ = OperationMode::Standalone;
  IPAddress discoveredTargetIp_;
  uint16_t discoveredTargetPort_ = 0U;

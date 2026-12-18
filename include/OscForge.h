@@ -40,12 +40,14 @@ class OscForge {
     Float = 1,
     String = 2,
     Boolean = 3,
+    Vector3 = 4,
   };
 
   using OscIntCallback = void (*)(const char* path, int32_t value);
   using OscFloatCallback = void (*)(const char* path, float value);
   using OscStringCallback = void (*)(const char* path, const char* value);
   using OscBoolCallback = void (*)(const char* path, bool value);
+  using OscVector3Callback = void (*)(const char* path, float x, float y, float z);
   using OscCallback = OscFloatCallback;
 
   OscForge();
@@ -59,10 +61,12 @@ class OscForge {
   bool send(const char* oscPath, float value);
   bool send(const char* oscPath, const char* value);
   bool send(const char* oscPath, bool value);
+  bool sendVector3(const char* oscPath, float x, float y, float z);
   void onReceive(OscIntCallback callback);
   void onReceive(OscFloatCallback callback);
   void onReceive(OscStringCallback callback);
   void onReceive(OscBoolCallback callback);
+  void onReceive(OscVector3Callback callback);
 
   bool processIncomingByte(uint8_t value);
   bool sendSyncRequest(bool requestUsbMode, uint32_t clientVersion = 1U);

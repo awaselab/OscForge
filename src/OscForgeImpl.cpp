@@ -164,6 +164,8 @@ const char* oscQueryTypeTag(OscForge::OscType type) {
       return "s";
     case OscForge::OscType::Boolean:
       return "T";
+    case OscForge::OscType::Vector3:
+      return "fff";
   }
   return "";
 }
@@ -363,6 +365,26 @@ bool OscForgeImpl::send(const char* oscPath, bool value) {
   return sent;
 }
 
+bool OscForgeImpl::sendVector3(const char* oscPath, float x, float y, float z) {
+  if (!findNode(oscPath, OscForge::OscType::Vector3)) {
+    return false;
+  }
+
+  uint8_t payload[12];
+  oscforge::encodeFloat32BigEndian(x, payload);
+  oscforge::encodeFloat32BigEndian(y, payload + 4U);
+  oscforge::encodeFloat32BigEndian(z, payload + 8U);
+
+  bool sent = false;
+  if (mode_ == OperationMode::UsbDirect || mode_ == OperationMode::Hybrid) {
+    sent = sendUsbVector3(oscPath, x, y, z);
+  }
+  if (mode_ != OperationMode::UsbDirect) {
+    sent = sendOscMessage(oscPath, "fff", payload, sizeof(payload)) || sent;
+  }
+  return sent;
+}
+
 void OscForgeImpl::onReceive(OscForge::OscIntCallback callback) {
   intReceiveCallback_ = callback;
 }
@@ -377,6 +399,10 @@ void OscForgeImpl::onReceive(OscForge::OscStringCallback callback) {
 
 void OscForgeImpl::onReceive(OscForge::OscBoolCallback callback) {
   boolReceiveCallback_ = callback;
+}
+
+void OscForgeImpl::onReceive(OscForge::OscVector3Callback callback) {
+  vector3ReceiveCallback_ = callback;
 }
 
 bool OscForgeImpl::sendSyncRequest(bool requestUsbMode, uint32_t clientVersion) {
@@ -559,6 +585,24 @@ bool OscForgeImpl::handleOscBundle(const oscforge_OscBundle& bundle) {
     return false;
   }
 
+  if (findNode(bundle.address, OscForge::OscType::Vector3) != nullptr) {
+    if (bundle.params_count != 3U || vector3ReceiveCallback_ == nullptr) {
+      return false;
+    }
+    for (size_t index = 0; index < 3U; ++index) {
+      if (bundle.params[index].which_value != oscforge_OscParam_val_float_tag) {
+        return false;
+      }
+    }
+    const oscforge::Vector3 value{bundle.params[0].value.val_float,
+                                  bundle.params[1].value.val_float,
+                                  bundle.params[2].value.val_float};
+    return dispatchVector3(bundle.address, value);
+  }
+
+  if (bundle.params_count != 1U) {
+    return false;
+  }
   const oscforge_OscParam& parameter = bundle.params[0];
   switch (parameter.which_value) {
     case oscforge_OscParam_val_int_tag:
@@ -801,6 +845,26 @@ bool OscForgeImpl::sendUsbValue(const char* oscPath, bool value) {
   copyToProtoString(parameter.key, "value");
   parameter.which_value = oscforge_OscParam_val_bool_tag;
   parameter.value.val_bool = value;
+  return sendPacketMessage(packet);
+}
+
+bool OscForgeImpl::sendUsbVector3(const char* oscPath, float x, float y, float z) {
+  oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
+  if (strlen(oscPath) >= sizeof(packet.payload.osc_bundle.address)) {
+    return false;
+  }
+  packet.sequence = nextSequence_++;
+  packet.which_payload = oscforge_OscForgePacket_osc_bundle_tag;
+  copyToProtoString(packet.payload.osc_bundle.address, String(oscPath));
+  packet.payload.osc_bundle.params_count = 3U;
+  const float values[] = {x, y, z};
+  const char* keys[] = {"x", "y", "z"};
+  for (size_t index = 0; index < 3U; ++index) {
+    oscforge_OscParam& parameter = packet.payload.osc_bundle.params[index];
+    copyToProtoString(parameter.key, keys[index]);
+    parameter.which_value = oscforge_OscParam_val_float_tag;
+    parameter.value.val_float = values[index];
+  }
   return sendPacketMessage(packet);
 }
 
@@ -1088,6 +1152,21 @@ bool OscForgeImpl::parseOscPacket(const uint8_t* packet, size_t packetLength) {
       !readPaddedString(packet, packetLength, &offset, &typeTags) ||
       !address.startsWith("/") || !typeTags.startsWith(",") ||
       typeTags.length() < 2U) {
+    return false;
+  }
+
+  if (typeTags == ",fff") {
+    if (!findNode(address.c_str(), OscForge::OscType::Vector3)) {
+      return false;
+    }
+    oscforge::Vector3 value{};
+    if (!oscforge::decodeVector3BigEndian(packet + offset, packetLength - offset, &value)) {
+      return false;
+    }
+    return dispatchVector3(address.c_str(), value);
+  }
+
+  if (typeTags.length() != 2U) {
     return false;
   }
 

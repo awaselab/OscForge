@@ -444,6 +444,14 @@ bool OscForgeImpl::dispatchBool(const char* oscPath, bool value) {
   return handled;
 }
 
+bool OscForgeImpl::dispatchVector3(const char* oscPath, const oscforge::Vector3& value) {
+  if (vector3ReceiveCallback_ == nullptr) {
+    return false;
+  }
+  vector3ReceiveCallback_(oscPath, value.x, value.y, value.z);
+  return true;
+}
+
 bool OscForgeImpl::handleIoConfigGetRequest() {
   oscforge_OscForgePacket packet = oscforge_OscForgePacket_init_default;
   packet.sequence = nextSequence_++;

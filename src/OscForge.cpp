@@ -40,6 +40,10 @@ bool OscForge::send(const char* oscPath, bool value) {
   return impl_ ? impl_->send(oscPath, value) : false;
 }
 
+bool OscForge::sendVector3(const char* oscPath, float x, float y, float z) {
+  return impl_ ? impl_->sendVector3(oscPath, x, y, z) : false;
+}
+
 void OscForge::onReceive(OscIntCallback callback) {
   if (impl_) {
     impl_->onReceive(callback);
@@ -59,6 +63,12 @@ void OscForge::onReceive(OscStringCallback callback) {
 }
 
 void OscForge::onReceive(OscBoolCallback callback) {
+  if (impl_) {
+    impl_->onReceive(callback);
+  }
+}
+
+void OscForge::onReceive(OscVector3Callback callback) {
   if (impl_) {
     impl_->onReceive(callback);
   }

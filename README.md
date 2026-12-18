@@ -9,6 +9,8 @@ LittleFS, and USB Protobuf handling behind a small sketch-facing API.
 - `send()` emits a standard OSC message over UDP.
 - Typed `onReceive()` overloads handle int32, float, string, and boolean messages
   received on `localPort` without lossy conversions.
+- `sendVector3()` sends and the matching `onReceive()` overload handles three
+  float arguments in one OSC message (`,fff` type tag).
 - In `direct_udp` mode, messages are sent to the configured host and port.
 - In `oscquery` mode, OscForge discovers `_oscjson._tcp` services through mDNS,
   reads `?HOST_INFO`, and uses the discovered UDP OSC endpoint.
@@ -18,7 +20,8 @@ LittleFS, and USB Protobuf handling behind a small sketch-facing API.
   COBS-framed Protobuf packets. USB remains the config/debug control plane.
 - Wi-Fi and transport configuration are persisted in LittleFS.
 
-OSC bundles with multiple arguments are not supported yet.
+Multi-argument OSC support currently covers Vector3 messages only; OSC bundles
+with time tags are not supported.
 
 ## Generic firmware (no code)
 
@@ -57,22 +60,48 @@ void onOsc(const char* path, float value) {
   // Float input values arrive here.
 }
 
+void onVector3(const char* path, float x, float y, float z) {
+  // Vector3 input values arrive here.
+}
+
 void setup() {
   Serial.begin(115200);
   oscForge.begin(Serial);
   oscForge.addNode("/sensor/distance", OscForge::OscType::Float, "Distance in cm");
+  oscForge.addNode("/sensor/position", OscForge::OscType::Vector3, "Position");
   oscForge.addNode("/status/led", OscForge::OscType::Boolean, "LED state");
   oscForge.onReceive(onOsc);
+  oscForge.onReceive(onVector3);
 }
 
 void loop() {
   oscForge.update();
   oscForge.send("/sensor/distance", 12.5F);
+  oscForge.sendVector3("/sensor/position", 0.1F, 0.2F, 0.3F);
 }
 ```
 
-`send()` returns `false` when the path/type pair was not registered or when no
-enabled output accepted the message.
+`send()` and `sendVector3()` return `false` when the path/type pair was not
+registered or when no enabled output accepted the message. OSCQuery advertises
+Vector3 nodes with `TYPE: "fff"`. In USB/hybrid mode, the three components are
+mirrored as `x`, `y`, and `z` float parameters.
+
+### Hardware Vector3 smoke test
+
+The separate `seeed_xiao_esp32c3_vector3_test` environment sends
+`/oscforge/vector3` with `0.125, 0.5, -0.75` once per second using the network
+configuration already stored on the device. It does not save or change that
+configuration. The generic firmware remains the default build target.
+
+```bash
+uv run platformio run -e seeed_xiao_esp32c3_vector3_test \
+  -t upload --upload-port /dev/cu.usbmodemXXXX
+uv run platformio device monitor --port /dev/cu.usbmodemXXXX
+```
+
+Inspect the raw OSC message in the Unity-side debugger. This diagnostic path
+is not a VRChat avatar parameter, so it tests packet delivery/decoding rather
+than avatar movement.
 
 ## Development setup
 
