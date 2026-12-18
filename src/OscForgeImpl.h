@@ -33,6 +33,8 @@ class OscForgeImpl {
    bool stableLevel = false;
    uint32_t lastChangeMs = 0U;
    uint32_t lastSentMs = 0U;
+   uint32_t lastSampleMs = 0U;
+   float lastAnalogValue = -1.0F;
  };
 
  OscForgeImpl();
@@ -141,5 +143,6 @@ class OscForgeImpl {
  static constexpr const char* kConfigPath = "/oscforge.cfg";
  static constexpr const char* kIoConfigPath = "/oscforge_io.pb";
  static constexpr uint32_t kIoSchemaVersion = 1U;
+ static constexpr uint32_t kAnalogIoSchemaVersion = 2U;
  static constexpr uint32_t kIoMaxTimingMs = 60000U;
 };

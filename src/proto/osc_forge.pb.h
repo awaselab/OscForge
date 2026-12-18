@@ -25,7 +25,8 @@ typedef enum _oscforge_TransportMode {
 typedef enum _oscforge_IoMode {
     oscforge_IoMode_IO_MODE_DISABLED = 0,
     oscforge_IoMode_IO_MODE_DIGITAL_INPUT = 1,
-    oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT = 2
+    oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT = 2,
+    oscforge_IoMode_IO_MODE_ANALOG_INPUT = 3
 } oscforge_IoMode;
 
 typedef enum _oscforge_IoPull {
@@ -173,6 +174,7 @@ typedef struct _oscforge_PinInfo {
     bool can_output;
     bool has_pull;
     bool strapping;
+    bool can_analog_input;
 } oscforge_PinInfo;
 
 typedef struct _oscforge_BoardInfoRequest {
@@ -224,8 +226,8 @@ extern "C" {
 #define _oscforge_TransportMode_ARRAYSIZE ((oscforge_TransportMode)(oscforge_TransportMode_TRANSPORT_DIRECT_UDP+1))
 
 #define _oscforge_IoMode_MIN oscforge_IoMode_IO_MODE_DISABLED
-#define _oscforge_IoMode_MAX oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT
-#define _oscforge_IoMode_ARRAYSIZE ((oscforge_IoMode)(oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT+1))
+#define _oscforge_IoMode_MAX oscforge_IoMode_IO_MODE_ANALOG_INPUT
+#define _oscforge_IoMode_ARRAYSIZE ((oscforge_IoMode)(oscforge_IoMode_IO_MODE_ANALOG_INPUT+1))
 
 #define _oscforge_IoPull_MIN oscforge_IoPull_IO_PULL_NONE
 #define _oscforge_IoPull_MAX oscforge_IoPull_IO_PULL_DOWN
@@ -286,7 +288,7 @@ extern "C" {
 #define oscforge_IoConfigGetResponse_init_default {0, false, oscforge_IoConfig_init_default, ""}
 #define oscforge_IoConfigSetRequest_init_default {false, oscforge_IoConfig_init_default, 0}
 #define oscforge_IoConfigSetResponse_init_default {0, ""}
-#define oscforge_PinInfo_init_default            {0, "", 0, 0, 0, 0}
+#define oscforge_PinInfo_init_default            {0, "", 0, 0, 0, 0, 0}
 #define oscforge_BoardInfoRequest_init_default   {0}
 #define oscforge_BoardInfoResponse_init_default  {"", 0, 0, 0, {oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default, oscforge_PinInfo_init_default}}
 #define oscforge_OscForgePacket_init_default     {0, 0, {oscforge_OscBundle_init_default}}
@@ -308,7 +310,7 @@ extern "C" {
 #define oscforge_IoConfigGetResponse_init_zero   {0, false, oscforge_IoConfig_init_zero, ""}
 #define oscforge_IoConfigSetRequest_init_zero    {false, oscforge_IoConfig_init_zero, 0}
 #define oscforge_IoConfigSetResponse_init_zero   {0, ""}
-#define oscforge_PinInfo_init_zero               {0, "", 0, 0, 0, 0}
+#define oscforge_PinInfo_init_zero               {0, "", 0, 0, 0, 0, 0}
 #define oscforge_BoardInfoRequest_init_zero      {0}
 #define oscforge_BoardInfoResponse_init_zero     {"", 0, 0, 0, {oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero, oscforge_PinInfo_init_zero}}
 #define oscforge_OscForgePacket_init_zero        {0, 0, {oscforge_OscBundle_init_zero}}
@@ -374,6 +376,7 @@ extern "C" {
 #define oscforge_PinInfo_can_output_tag          4
 #define oscforge_PinInfo_has_pull_tag            5
 #define oscforge_PinInfo_strapping_tag           6
+#define oscforge_PinInfo_can_analog_input_tag    7
 #define oscforge_BoardInfoResponse_board_tag     1
 #define oscforge_BoardInfoResponse_firmware_ver_tag 2
 #define oscforge_BoardInfoResponse_max_bindings_tag 3
@@ -537,7 +540,8 @@ X(a, STATIC,   SINGULAR, STRING,   label,             2) \
 X(a, STATIC,   SINGULAR, BOOL,     can_input,         3) \
 X(a, STATIC,   SINGULAR, BOOL,     can_output,        4) \
 X(a, STATIC,   SINGULAR, BOOL,     has_pull,          5) \
-X(a, STATIC,   SINGULAR, BOOL,     strapping,         6)
+X(a, STATIC,   SINGULAR, BOOL,     strapping,         6) \
+X(a, STATIC,   SINGULAR, BOOL,     can_analog_input,   7)
 #define oscforge_PinInfo_CALLBACK NULL
 #define oscforge_PinInfo_DEFAULT NULL
 
@@ -640,7 +644,7 @@ extern const pb_msgdesc_t oscforge_OscForgePacket_msg;
 /* Maximum encoded size of messages (where known) */
 #define OSCFORGE_PROTO_OSC_FORGE_PB_H_MAX_SIZE   oscforge_OscForgePacket_size
 #define oscforge_BoardInfoRequest_size           0
-#define oscforge_BoardInfoResponse_size          1245
+#define oscforge_BoardInfoResponse_size          1341
 #define oscforge_ConfigGetRequest_size           2
 #define oscforge_ConfigGetResponse_size          481
 #define oscforge_ConfigSetRequest_size           384
@@ -655,7 +659,7 @@ extern const pb_msgdesc_t oscforge_OscForgePacket_msg;
 #define oscforge_OscBundle_size                  865
 #define oscforge_OscForgePacket_size             1877
 #define oscforge_OscParam_size                   98
-#define oscforge_PinInfo_size                    23
+#define oscforge_PinInfo_size                    25
 #define oscforge_Ping_size                       6
 #define oscforge_Pong_size                       6
 #define oscforge_SyncRequest_size                8

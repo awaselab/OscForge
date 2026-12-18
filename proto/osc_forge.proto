@@ -98,6 +98,7 @@ enum IoMode {
   IO_MODE_DISABLED = 0;
   IO_MODE_DIGITAL_INPUT = 1;
   IO_MODE_DIGITAL_OUTPUT = 2;
+  IO_MODE_ANALOG_INPUT = 3;
 }
 
 enum IoPull {
@@ -153,6 +154,7 @@ message PinInfo {
   bool can_output = 4;
   bool has_pull = 5;
   bool strapping = 6;
+  bool can_analog_input = 7;
 }
 
 message BoardInfoRequest {}

@@ -31,6 +31,9 @@ are stored in LittleFS and turned into OSC nodes automatically:
   OSCQuery `ACCESS` is read-only.
 - `digital_out`: drives a pin from received OSC bools. OSCQuery `ACCESS` is
   write-only.
+- `analog_in`: averages four ADC1 readings and sends an OSC float normalized to
+  `0.0`–`1.0`. OSCQuery `ACCESS` is read-only. Uses the Arduino default 12-bit
+  ADC resolution; the value is not a calibrated voltage.
 - `inverted` flips the logical value, e.g. for buttons wired to GND with a pull-up.
 
 The firmware rejects pins that would break USB serial, flash access, or the
@@ -139,8 +142,8 @@ Wi-Fi settings in the JSON: this command also updates Wi-Fi and an omitted
 password is treated as empty. Use `--no-persist` for a temporary test setting.
 
 Binding fields: `pin` (GPIO number), `mode` (`digital_in` / `digital_out` /
-`disabled`), `pull` (`none` / `up` / `down`, inputs only), `inverted`,
-`debounce_ms` (default 20), `interval_ms` (default 0 = on change only),
+`analog_in` / `disabled`), `pull` (`none` / `up` / `down`, digital inputs only),
+`inverted`, `debounce_ms` (default 20 for digital, 0 for analog), `interval_ms`,
 `osc_path` (max 47 UTF-8 bytes), `description` (max 31 UTF-8 bytes), and
 `value_type` (`bool`, the default, or `int32` for `digital_in` only).
 Up to 16 bindings are supported. Sending an empty `bindings` array clears them.
@@ -163,8 +166,20 @@ values required by VRChat's `/input/Jump`:
 }
 ```
 
-Inputs send on changes; with `interval_ms` set to zero, the initial state is
+Digital inputs send on changes; with `interval_ms` set to zero, the initial state is
 not sent until it changes. Existing bindings without `value_type` remain bool.
+
+For an analog knob, add `{"pin": 4, "mode": "analog_in", "osc_path": "/oscforge/knob"}`
+to your existing `bindings` array (`io-set` replaces the whole array). Use a
+pin marked `can_analog_input` by `board-info`, such as GPIO4 on XIAO ESP32C3.
+An analog input sends its first available value, then reports changes of at
+least 0.01 or arrival at either endpoint. `interval_ms: 0` samples at the
+default 50 ms; use 50–60000 for a custom sampling interval. `inverted: true`
+reverses the range. Leave `value_type` unset; `analog_in` always sends float.
+
+Connect a potentiometer's outer pins to GND and 3V3, and its wiper to the ADC
+pin. For a test without a potentiometer, connect the configured ADC input to
+GND, then to the board's 3V3 (never 5V). The ADC may saturate below 3.3 V.
 
 `transport_mode`:
 - `oscquery`: discovers `_oscjson._tcp` services using mDNS, reads each

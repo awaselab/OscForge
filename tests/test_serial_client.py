@@ -103,6 +103,36 @@ class SerialResponseTest(unittest.TestCase):
                         serial_client.send_io_set(stream, self.proto, args)
                 self.assertEqual(stream.writes, [])
 
+    def test_analog_input_requires_advertised_adc_support(self):
+        args = argparse.Namespace(io_json=None, no_persist=True)
+        bindings = [{"pin": 4, "mode": "analog_in", "osc_path": "/knob"}]
+        for supported in (False, True):
+            with self.subTest(supported=supported):
+                board = self.proto.OscForgePacket()
+                board.board_info_resp.pins.add(gpio=4, can_analog_input=supported)
+                response = self.proto.OscForgePacket()
+                response.io_config_set_resp.ok = True
+                stream = FakeSerial(serial_client.encode_packet(board) + serial_client.encode_packet(response))
+                with patch.object(serial_client, "load_config_json", return_value={"bindings": bindings}):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        if supported:
+                            serial_client.send_io_set(stream, self.proto, args)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "GPIO: 4"):
+                                serial_client.send_io_set(stream, self.proto, args)
+                requests = [
+                    self.proto.OscForgePacket.FromString(cobs.decode(frame[:-1]))
+                    for frame in stream.writes
+                ]
+                self.assertTrue(requests[0].HasField("board_info_req"))
+                if supported:
+                    config = requests[1].io_config_set_req.config
+                    self.assertEqual(config.schema_version, 2)
+                    self.assertEqual(config.bindings[0].mode, self.proto.IO_MODE_ANALOG_INPUT)
+                    self.assertEqual(config.bindings[0].debounce_ms, 0)
+                else:
+                    self.assertEqual(len(requests), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

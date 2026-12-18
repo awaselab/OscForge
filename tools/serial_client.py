@@ -174,6 +174,7 @@ IO_MODES = {
     "disabled": "IO_MODE_DISABLED",
     "digital_in": "IO_MODE_DIGITAL_INPUT",
     "digital_out": "IO_MODE_DIGITAL_OUTPUT",
+    "analog_in": "IO_MODE_ANALOG_INPUT",
 }
 IO_PULLS = {"none": "IO_PULL_NONE", "up": "IO_PULL_UP", "down": "IO_PULL_DOWN"}
 IO_VALUE_TYPES = {"bool": "IO_VALUE_BOOL", "int32": "IO_VALUE_INT32"}
@@ -271,6 +272,7 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
     request.io_config_set_req.persist = not args.no_persist
     config = request.io_config_set_req.config
     config.schema_version = 1
+    analog_pins = set()
     for index, item in enumerate(bindings):
         if not isinstance(item, dict):
             raise ValueError(f"bindings[{index}] must be an object.")
@@ -279,6 +281,7 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
         if binding.pin < 0:
             raise ValueError(f"bindings[{index}].pin is required.")
         binding.mode = getattr(proto, _require_choice(item, "mode", IO_MODES, "digital_in"))
+        is_analog = binding.mode == proto.IO_MODE_ANALOG_INPUT
         binding.pull = getattr(proto, _require_choice(item, "pull", IO_PULLS, "none"))
         binding.value_type = getattr(
             proto, _require_choice(item, "value_type", IO_VALUE_TYPES, "bool")
@@ -286,10 +289,27 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
         if binding.mode != proto.IO_MODE_DIGITAL_INPUT and binding.value_type != proto.IO_VALUE_BOOL:
             raise ValueError(f"bindings[{index}]: int32 is only supported for digital input.")
         binding.inverted = _require_bool(item, "inverted", False)
-        binding.debounce_ms = _require_timing(item, "debounce_ms", 20)
+        binding.debounce_ms = _require_timing(item, "debounce_ms", 0 if is_analog else 20)
         binding.interval_ms = _require_timing(item, "interval_ms", 0)
+        if is_analog:
+            if binding.pull != proto.IO_PULL_NONE or binding.debounce_ms:
+                raise ValueError(f"bindings[{index}]: analog_in does not support pull or debounce.")
+            if 0 < binding.interval_ms < 50:
+                raise ValueError(f"bindings[{index}]: analog_in interval_ms must be 0 or at least 50.")
+            analog_pins.add(binding.pin)
         binding.osc_path = _require_utf8_limit(item, "osc_path", 47)
         binding.description = _require_utf8_limit(item, "description", 31)
+
+    if analog_pins:
+        info_request = proto.OscForgePacket()
+        info_request.board_info_req.SetInParent()
+        ser.write(encode_packet(info_request))
+        info = expect_response(ser, proto, "board_info_resp").board_info_resp
+        unsupported = analog_pins - {pin.gpio for pin in info.pins if pin.can_analog_input}
+        if unsupported:
+            pins = ", ".join(str(pin) for pin in sorted(unsupported))
+            raise ValueError(f"Firmware does not advertise analog input for GPIO: {pins}.")
+        config.schema_version = 2
 
     ser.write(encode_packet(request))
     response = expect_response(ser, proto, "io_config_set_resp", mutating=True)

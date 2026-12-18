@@ -97,4 +97,18 @@ inline const BoardPin* findBoardPin(uint32_t gpio) {
   return nullptr;
 }
 
+inline bool supportsAnalogInput(const BoardPin& pin) {
+  // Only ADC1 is used, so readings can coexist with Wi-Fi.
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(ARDUINO_XIAO_ESP32C3)
+  return pin.canInput && pin.gpio <= 4U;
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+  return pin.canInput && pin.gpio >= 1U && pin.gpio <= 10U;
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+  return pin.canInput && pin.gpio >= 32U && pin.gpio <= 39U;
+#else
+  (void)pin;
+  return false;
+#endif
+}
+
 }  // namespace oscforge

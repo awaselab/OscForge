@@ -15,6 +15,9 @@ constexpr size_t kMaxBindings =
     sizeof(oscforge_IoConfig::bindings) / sizeof(oscforge_IoConfig::bindings[0]);
 constexpr size_t kMaxBoardPins =
     sizeof(oscforge_BoardInfoResponse::pins) / sizeof(oscforge_BoardInfoResponse::pins[0]);
+constexpr uint32_t kMinAnalogIntervalMs = 50U;
+constexpr uint32_t kAnalogSamples = 4U;
+constexpr float kAnalogDeadband = 0.01F;
 
 uint8_t gIoConfigBuffer[oscforge_IoConfig_size];
 
@@ -66,9 +69,24 @@ bool OscForgeImpl::validateIoConfig(const oscforge_IoConfig& config, String* err
       continue;
     }
 
+    const bool isAnalogInput = binding.mode == oscforge_IoMode_IO_MODE_ANALOG_INPUT;
+    if (!isAnalogInput && binding.mode != oscforge_IoMode_IO_MODE_DIGITAL_INPUT &&
+        binding.mode != oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT) {
+      *error = prefix + "unsupported mode";
+      return false;
+    }
     const oscforge::BoardPin* pin = oscforge::findBoardPin(binding.pin);
     if (pin == nullptr) {
       *error = prefix + "GPIO" + static_cast<unsigned>(binding.pin) + " is not usable on this board";
+      return false;
+    }
+    if (isAnalogInput && !oscforge::supportsAnalogInput(*pin)) {
+      *error = prefix + "analog input requires an ADC1 pin";
+      return false;
+    }
+    if (isAnalogInput && (binding.debounce_ms != 0U ||
+                          (binding.interval_ms != 0U && binding.interval_ms < kMinAnalogIntervalMs))) {
+      *error = prefix + "analog input requires debounce_ms=0 and interval_ms=0 or >=50";
       return false;
     }
     if (binding.mode == oscforge_IoMode_IO_MODE_DIGITAL_INPUT && !pin->canInput) {
@@ -144,8 +162,14 @@ void OscForgeImpl::applyIoConfig(const oscforge_IoConfig& config) {
       continue;
     }
 
-    const bool isInput = binding.mode == oscforge_IoMode_IO_MODE_DIGITAL_INPUT;
-    if (isInput) {
+    const bool isAnalogInput = binding.mode == oscforge_IoMode_IO_MODE_ANALOG_INPUT;
+    const bool isDigitalInput = binding.mode == oscforge_IoMode_IO_MODE_DIGITAL_INPUT;
+    if (isAnalogInput) {
+      // Older firmware must not interpret this saved mode as a digital output.
+      ioConfig_.schema_version = kAnalogIoSchemaVersion;
+      pinMode(binding.pin, INPUT);
+      ioRuntime_[index].lastSampleMs = now;
+    } else if (isDigitalInput) {
       switch (binding.pull) {
         case oscforge_IoPull_IO_PULL_UP:
           pinMode(binding.pin, INPUT_PULLUP);
@@ -169,13 +193,17 @@ void OscForgeImpl::applyIoConfig(const oscforge_IoConfig& config) {
 
     OscNode node;
     node.path = binding.osc_path;
-    node.type = isInput && binding.value_type == oscforge_IoValueType_IO_VALUE_INT32
-                    ? OscForge::OscType::Int32
-                    : OscForge::OscType::Boolean;
+    if (isAnalogInput) {
+      node.type = OscForge::OscType::Float;
+    } else if (isDigitalInput && binding.value_type == oscforge_IoValueType_IO_VALUE_INT32) {
+      node.type = OscForge::OscType::Int32;
+    } else {
+      node.type = OscForge::OscType::Boolean;
+    }
     node.description = binding.description;
     node.managed = true;
     // OSCQuery ACCESS: 1 = read-only (device reports), 2 = write-only (device accepts).
-    node.access = isInput ? 1U : 2U;
+    node.access = isDigitalInput || isAnalogInput ? 1U : 2U;
     nodes_.push_back(node);
   }
 }
@@ -196,7 +224,8 @@ bool OscForgeImpl::loadIoConfig() {
   pb_istream_t stream = pb_istream_from_buffer(gIoConfigBuffer, length);
   String error;
   if (!pb_decode(&stream, oscforge_IoConfig_fields, &loaded) ||
-      loaded.schema_version != kIoSchemaVersion || !validateIoConfig(loaded, &error)) {
+      (loaded.schema_version != kIoSchemaVersion && loaded.schema_version != kAnalogIoSchemaVersion) ||
+      !validateIoConfig(loaded, &error)) {
     return false;
   }
 
@@ -234,11 +263,33 @@ void OscForgeImpl::updateIo() {
   const uint32_t now = millis();
   for (pb_size_t index = 0; index < ioConfig_.bindings_count; ++index) {
     const oscforge_IoBinding& binding = ioConfig_.bindings[index];
+    IoRuntime& runtime = ioRuntime_[index];
+    if (binding.mode == oscforge_IoMode_IO_MODE_ANALOG_INPUT) {
+      const uint32_t interval = std::max(binding.interval_ms, kMinAnalogIntervalMs);
+      if (now - runtime.lastSampleMs >= interval) {
+        runtime.lastSampleMs = now;
+        uint32_t sum = 0U;
+        for (uint32_t sample = 0U; sample < kAnalogSamples; ++sample) {
+          sum += analogRead(binding.pin);
+        }
+        float value = std::min(static_cast<float>(sum) / (4095.0F * kAnalogSamples), 1.0F);
+        if (binding.inverted) {
+          value = 1.0F - value;
+        }
+        const float delta = value - runtime.lastAnalogValue;
+        if ((runtime.lastAnalogValue < 0.0F || delta >= kAnalogDeadband ||
+             delta <= -kAnalogDeadband ||
+             ((value == 0.0F || value == 1.0F) && delta != 0.0F)) &&
+            send(binding.osc_path, value)) {
+          runtime.lastAnalogValue = value;
+        }
+      }
+      continue;
+    }
     if (binding.mode != oscforge_IoMode_IO_MODE_DIGITAL_INPUT) {
       continue;
     }
 
-    IoRuntime& runtime = ioRuntime_[index];
     const bool level = (digitalRead(binding.pin) == HIGH) != binding.inverted;
     if (level != runtime.rawLevel) {
       runtime.rawLevel = level;
@@ -341,6 +392,7 @@ bool OscForgeImpl::handleBoardInfoRequest() {
     info.can_output = pin.canOutput;
     info.has_pull = pin.hasPull;
     info.strapping = pin.strapping;
+    info.can_analog_input = oscforge::supportsAnalogInput(pin);
   }
   return sendPacketMessage(packet);
 }
