@@ -159,7 +159,18 @@ the board. The ESP32 sends OSC directly to VRChat over the network; you can clos
 the app and unplug the USB data connection once the ESP32 has another power source.
 The desktop app does not send OSC or run in the background.
 
-With the .NET 11 SDK:
+Download the ZIP for your computer from [GitHub Releases](https://github.com/awaselab/OscForge/releases)
+when a desktop release is available. These packages include the .NET runtime:
+
+- **Windows x64:** Extract `OscForge-Desktop-win-x64.zip` and run
+  `OscForge.Desktop.exe` from the extracted folder.
+- **macOS:** Use `OscForge-Desktop-osx-arm64.zip` for Apple Silicon or
+  `OscForge-Desktop-osx-x64.zip` for Intel, and extract `OscForge.app`.
+  The current builds are ad hoc signed for bundle integrity, not Developer ID
+  signed or notarized. Gatekeeper can still block a downloaded app; use the
+  source build below until a Developer ID-signed and notarized release is available.
+
+To build from source with the .NET 11 SDK:
 
 ```bash
 dotnet run --project desktop/OscForge.Desktop
@@ -205,7 +216,7 @@ reply in time. Configuration writes and monitor mode changes are not retried.
 If a save times out, reconnect and read the settings before retrying: the device
 may already have applied the write.
 
-To publish a self-contained executable and its supporting files:
+To publish a self-contained executable and its supporting files locally:
 
 ```bash
 dotnet publish desktop/OscForge.Desktop -c Release -r win-x64 --self-contained
@@ -215,6 +226,26 @@ dotnet publish desktop/OscForge.Desktop -c Release -r osx-arm64 --self-contained
 Keep the files in the generated `publish` directory together. Run
 `OscForge.Desktop.exe` on Windows or `./OscForge.Desktop` from the publish
 directory on macOS. Use `osx-x64` for an Intel Mac.
+
+#### Automated desktop packages
+
+Run **OscForge Desktop packages** manually from the Actions tab to test the
+packaging workflow. It runs the USB tests and uploads all three ZIPs as
+workflow artifacts without creating a release.
+
+To prepare a release, tag a commit that contains the workflow and push the tag:
+
+```bash
+git tag desktop-v0.1.0
+git push origin desktop-v0.1.0
+```
+
+Use `desktop-vX.Y.Z` for a desktop release or append a prerelease suffix such
+as `-rc.1`. After all three packages pass their build jobs, the workflow attaches
+the ZIPs to a draft GitHub Release. Check the packages and bundled dependency
+license requirements before publishing the draft. For macOS distribution, sign
+with Developer ID and [notarize the app](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+before publishing its ZIP.
 
 ### OSCQuery test receiver
 

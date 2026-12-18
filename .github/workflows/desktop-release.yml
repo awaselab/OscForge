@@ -1,0 +1,165 @@
+name: OscForge Desktop packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2025
+          - rid: osx-arm64
+            runner: macos-26
+          - rid: osx-x64
+            runner: macos-26-intel
+    env:
+      RID: ${{ matrix.rid }}
+      RestoreSources: https://api.nuget.org/v3/index.json
+    steps:
+      - name: Set packaging variables
+        shell: bash
+        run: |
+          version=0.0.0-dev
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag_pattern='^desktop-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+            if [[ ! "$GITHUB_REF_NAME" =~ $tag_pattern ]]; then
+              echo 'Expected a desktop-vX.Y.Z tag (optionally with a prerelease suffix).' >&2
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#desktop-v}"
+          fi
+          printf 'APP_VERSION=%s\nPUBLISH_DIR=%s/oscforge-publish\nDIST_DIR=%s/oscforge-dist\n' \
+            "$version" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Test USB library
+        run: dotnet test desktop/OscForge.Usb.Tests/OscForge.Usb.Tests.csproj -c Release
+
+      - name: Publish self-contained app
+        shell: bash
+        run: |
+          dotnet publish desktop/OscForge.Desktop/OscForge.Desktop.csproj \
+            -c Release -r "$RID" --self-contained \
+            -p:Version="$APP_VERSION" --output "$PUBLISH_DIR"
+
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath (Join-Path $env:PUBLISH_DIR 'OscForge.Desktop.exe') -PathType Leaf)) {
+            throw 'The Windows executable is missing from the publish output.'
+          }
+          [IO.Directory]::CreateDirectory($env:DIST_DIR) | Out-Null
+          $archive = Join-Path $env:DIST_DIR "OscForge-Desktop-$env:RID.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory($env:PUBLISH_DIR, $archive)
+
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          test -x "$PUBLISH_DIR/OscForge.Desktop"
+          app="$RUNNER_TEMP/OscForge.app"
+          macos="$app/Contents/MacOS"
+          resources="$app/Contents/Resources"
+          mkdir -p "$resources" "$DIST_DIR"
+          ditto "$PUBLISH_DIR" "$macos"
+          # Keep managed files as resources. .NET resolves native libraries next to the executable
+          # and next to the managed entry assembly, so both directories need the runtime paths.
+          shopt -s dotglob
+          for path in "$macos"/*; do
+            name="${path##*/}"
+            case "$name" in
+              OscForge.Desktop) ;;
+              *.dylib)
+                codesign --force --sign - "$path"
+                ln -s "../MacOS/$name" "$resources/$name"
+                ;;
+              *)
+                mv "$path" "$resources/"
+                ln -s "../Resources/$name" "$path"
+                ;;
+            esac
+          done
+          bundle_version="${APP_VERSION%%-*}"
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>OscForge.Desktop</string>
+              <key>CFBundleIdentifier</key>
+              <string>io.github.awaselab.oscforge</string>
+              <key>CFBundleName</key>
+              <string>OscForge</string>
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>CFBundleShortVersionString</key>
+              <string>$bundle_version</string>
+              <key>CFBundleVersion</key>
+              <string>$bundle_version</string>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "$DIST_DIR/OscForge-Desktop-$RID.zip"
+
+      - name: Upload package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OscForge-Desktop-${{ matrix.rid }}
+          path: ${{ env.DIST_DIR }}/OscForge-Desktop-${{ matrix.rid }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Create draft desktop release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: OscForge-Desktop-*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach packages to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#desktop-v}"
+          prerelease=false
+          if [[ "$version" == *-* ]]; then
+            prerelease=true
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            dist/OscForge-Desktop-win-x64.zip \
+            dist/OscForge-Desktop-osx-arm64.zip \
+            dist/OscForge-Desktop-osx-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease="$prerelease" \
+            --title "OscForge Desktop $version" --generate-notes
