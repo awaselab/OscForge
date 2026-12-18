@@ -111,8 +111,15 @@ def _require_string(data: dict, key: str) -> str:
 
 def _require_int(data: dict, key: str, default: int) -> int:
     value = data.get(key, default)
-    if not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"`{key}` must be an integer.")
+    return value
+
+
+def _require_int32(data: dict, key: str) -> int:
+    value = _require_int(data, key, 0)
+    if isinstance(value, bool) or not -(2**31) <= value < 2**31:
+        raise ValueError(f"`{key}` must fit in a signed 32-bit integer.")
     return value
 
 
@@ -191,6 +198,7 @@ IO_MODES = {
     "digital_in": "IO_MODE_DIGITAL_INPUT",
     "digital_out": "IO_MODE_DIGITAL_OUTPUT",
     "analog_in": "IO_MODE_ANALOG_INPUT",
+    "rotary_encoder": "IO_MODE_ROTARY_ENCODER",
 }
 IO_PULLS = {"none": "IO_PULL_NONE", "up": "IO_PULL_UP", "down": "IO_PULL_DOWN"}
 IO_VALUE_TYPES = {"bool": "IO_VALUE_BOOL", "int32": "IO_VALUE_INT32"}
@@ -289,6 +297,8 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
     config = request.io_config_set_req.config
     config.schema_version = 1
     analog_pins = set()
+    required_input_pins = set()
+    has_rotary_encoder = False
     for index, item in enumerate(bindings):
         if not isinstance(item, dict):
             raise ValueError(f"bindings[{index}] must be an object.")
@@ -298,15 +308,62 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
             raise ValueError(f"bindings[{index}].pin is required.")
         binding.mode = getattr(proto, _require_choice(item, "mode", IO_MODES, "digital_in"))
         is_analog = binding.mode == proto.IO_MODE_ANALOG_INPUT
-        binding.pull = getattr(proto, _require_choice(item, "pull", IO_PULLS, "none"))
-        binding.value_type = getattr(
-            proto, _require_choice(item, "value_type", IO_VALUE_TYPES, "bool")
+        is_rotary = binding.mode == proto.IO_MODE_ROTARY_ENCODER
+        binding.pull = getattr(
+            proto,
+            _require_choice(item, "pull", IO_PULLS, "up" if is_rotary else "none"),
         )
-        if binding.mode != proto.IO_MODE_DIGITAL_INPUT and binding.value_type != proto.IO_VALUE_BOOL:
-            raise ValueError(f"bindings[{index}]: int32 is only supported for digital input.")
+        value_type_default = "int32" if is_rotary else "bool"
+        binding.value_type = getattr(
+            proto, _require_choice(item, "value_type", IO_VALUE_TYPES, value_type_default)
+        )
+        if binding.value_type == proto.IO_VALUE_INT32 and not (
+            binding.mode == proto.IO_MODE_DIGITAL_INPUT or is_rotary
+        ):
+            raise ValueError(
+                f"bindings[{index}]: int32 is only supported for digital or rotary input."
+            )
+        if is_rotary and binding.value_type != proto.IO_VALUE_INT32:
+            raise ValueError(f"bindings[{index}]: rotary_encoder requires int32 values.")
         binding.inverted = _require_bool(item, "inverted", False)
-        binding.debounce_ms = _require_timing(item, "debounce_ms", 0 if is_analog else 20)
+        binding.debounce_ms = _require_timing(
+            item, "debounce_ms", 0 if is_analog or is_rotary else 20
+        )
         binding.interval_ms = _require_timing(item, "interval_ms", 0)
+        if is_rotary:
+            if binding.debounce_ms != 0 or binding.interval_ms != 0:
+                raise ValueError(
+                    f"bindings[{index}]: rotary_encoder requires debounce_ms=0 and interval_ms=0."
+                )
+            binding.encoder_pin_b = _require_int(item, "pin_b", -1)
+            if binding.encoder_pin_b < 0:
+                raise ValueError(f"bindings[{index}].pin_b is required for rotary_encoder.")
+            if binding.encoder_pin_b == binding.pin:
+                raise ValueError(f"bindings[{index}]: encoder pins must be different.")
+            has_min = "min_value" in item
+            has_max = "max_value" in item
+            if has_min != has_max:
+                raise ValueError(
+                    f"bindings[{index}]: min_value and max_value must be specified together."
+                )
+            if has_min:
+                binding.encoder_min = _require_int32(item, "min_value")
+                binding.encoder_max = _require_int32(item, "max_value")
+                if binding.encoder_min >= binding.encoder_max:
+                    raise ValueError(f"bindings[{index}]: min_value must be less than max_value.")
+            binding.encoder_steps_per_detent = _require_int(item, "steps_per_detent", 4)
+            if not 1 <= binding.encoder_steps_per_detent <= 4:
+                raise ValueError(f"bindings[{index}]: steps_per_detent must be between 1 and 4.")
+            required_input_pins.update((binding.pin, binding.encoder_pin_b))
+            has_rotary_encoder = True
+            if "output_min" in item or "output_max" in item:
+                raise ValueError(
+                    f"bindings[{index}]: analog output range is only supported for analog_in."
+                )
+        elif any(key in item for key in ("pin_b", "min_value", "max_value", "steps_per_detent")):
+            raise ValueError(
+                f"bindings[{index}]: encoder settings require rotary_encoder mode."
+            )
         if is_analog:
             if binding.pull != proto.IO_PULL_NONE or binding.debounce_ms:
                 raise ValueError(f"bindings[{index}]: analog_in does not support pull or debounce.")
@@ -325,21 +382,27 @@ def send_io_set(ser: serial.Serial, proto, args: argparse.Namespace) -> None:
                     raise ValueError(f"bindings[{index}]: output_min must be less than output_max.")
                 binding.analog_scale_enabled = True
             analog_pins.add(binding.pin)
-        elif "output_min" in item or "output_max" in item:
+        elif any(key in item for key in ("output_min", "output_max")):
             raise ValueError(f"bindings[{index}]: output range is only supported for analog_in.")
         binding.osc_path = _require_utf8_limit(item, "osc_path", 47)
         binding.description = _require_utf8_limit(item, "description", 31)
 
-    if analog_pins:
+    if analog_pins or required_input_pins:
         info_request = proto.OscForgePacket()
         info_request.board_info_req.SetInParent()
         ser.write(encode_packet(info_request))
         info = expect_response(ser, proto, "board_info_resp").board_info_resp
-        unsupported = analog_pins - {pin.gpio for pin in info.pins if pin.can_analog_input}
+        analog_supported = {pin.gpio for pin in info.pins if pin.can_analog_input}
+        unsupported = analog_pins - analog_supported
         if unsupported:
             pins = ", ".join(str(pin) for pin in sorted(unsupported))
             raise ValueError(f"Firmware does not advertise analog input for GPIO: {pins}.")
-        config.schema_version = 2
+        input_supported = {pin.gpio for pin in info.pins if pin.can_input}
+        unsupported = required_input_pins - input_supported
+        if unsupported:
+            pins = ", ".join(str(pin) for pin in sorted(unsupported))
+            raise ValueError(f"Firmware does not advertise usable input pins: {pins}.")
+        config.schema_version = 3 if has_rotary_encoder else 2
 
     ser.write(encode_packet(request))
     response = expect_response(ser, proto, "io_config_set_resp", mutating=True)

@@ -15,7 +15,7 @@
 
 namespace {
 
-constexpr size_t kDecodedBufferSize = 2304U;
+constexpr size_t kDecodedBufferSize = 3072U;
 constexpr size_t kEncodedBufferSize = kDecodedBufferSize + kDecodedBufferSize / 254U + 2U;
 static_assert(oscforge_OscForgePacket_size <= kDecodedBufferSize,
               "Protobuf packet exceeds the decoded frame buffer");

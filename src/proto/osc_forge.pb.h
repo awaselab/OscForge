@@ -26,7 +26,8 @@ typedef enum _oscforge_IoMode {
     oscforge_IoMode_IO_MODE_DISABLED = 0,
     oscforge_IoMode_IO_MODE_DIGITAL_INPUT = 1,
     oscforge_IoMode_IO_MODE_DIGITAL_OUTPUT = 2,
-    oscforge_IoMode_IO_MODE_ANALOG_INPUT = 3
+    oscforge_IoMode_IO_MODE_ANALOG_INPUT = 3,
+    oscforge_IoMode_IO_MODE_ROTARY_ENCODER = 4
 } oscforge_IoMode;
 
 typedef enum _oscforge_IoPull {
@@ -140,6 +141,10 @@ typedef struct _oscforge_IoBinding {
     float analog_min;
     float analog_max;
     bool analog_scale_enabled;
+    uint32_t encoder_pin_b;
+    int32_t encoder_min;
+    int32_t encoder_max;
+    uint32_t encoder_steps_per_detent;
 } oscforge_IoBinding;
 
 typedef struct _oscforge_IoConfig {
@@ -229,8 +234,8 @@ extern "C" {
 #define _oscforge_TransportMode_ARRAYSIZE ((oscforge_TransportMode)(oscforge_TransportMode_TRANSPORT_DIRECT_UDP+1))
 
 #define _oscforge_IoMode_MIN oscforge_IoMode_IO_MODE_DISABLED
-#define _oscforge_IoMode_MAX oscforge_IoMode_IO_MODE_ANALOG_INPUT
-#define _oscforge_IoMode_ARRAYSIZE ((oscforge_IoMode)(oscforge_IoMode_IO_MODE_ANALOG_INPUT+1))
+#define _oscforge_IoMode_MAX oscforge_IoMode_IO_MODE_ROTARY_ENCODER
+#define _oscforge_IoMode_ARRAYSIZE ((oscforge_IoMode)(oscforge_IoMode_IO_MODE_ROTARY_ENCODER+1))
 
 #define _oscforge_IoPull_MIN oscforge_IoPull_IO_PULL_NONE
 #define _oscforge_IoPull_MAX oscforge_IoPull_IO_PULL_DOWN
@@ -285,7 +290,7 @@ extern "C" {
 #define oscforge_ConfigGetResponse_init_default  {0, false, oscforge_DeviceConfig_init_default, false, oscforge_WifiConfig_init_default, ""}
 #define oscforge_ConfigSetRequest_init_default   {false, oscforge_DeviceConfig_init_default, false, oscforge_WifiConfig_init_default, 0}
 #define oscforge_ConfigSetResponse_init_default  {0, ""}
-#define oscforge_IoBinding_init_default          {0, _oscforge_IoMode_MIN, _oscforge_IoPull_MIN, 0, 0, "", 0, "", _oscforge_IoValueType_MIN, 0, 0, 0}
+#define oscforge_IoBinding_init_default          {0, _oscforge_IoMode_MIN, _oscforge_IoPull_MIN, 0, 0, "", 0, "", _oscforge_IoValueType_MIN, 0, 0, 0, 0, 0, 0, 0}
 #define oscforge_IoConfig_init_default           {0, 0, {oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default, oscforge_IoBinding_init_default}}
 #define oscforge_IoConfigGetRequest_init_default {0}
 #define oscforge_IoConfigGetResponse_init_default {0, false, oscforge_IoConfig_init_default, ""}
@@ -307,7 +312,7 @@ extern "C" {
 #define oscforge_ConfigGetResponse_init_zero     {0, false, oscforge_DeviceConfig_init_zero, false, oscforge_WifiConfig_init_zero, ""}
 #define oscforge_ConfigSetRequest_init_zero      {false, oscforge_DeviceConfig_init_zero, false, oscforge_WifiConfig_init_zero, 0}
 #define oscforge_ConfigSetResponse_init_zero     {0, ""}
-#define oscforge_IoBinding_init_zero             {0, _oscforge_IoMode_MIN, _oscforge_IoPull_MIN, 0, 0, "", 0, "", _oscforge_IoValueType_MIN, 0, 0, 0}
+#define oscforge_IoBinding_init_zero             {0, _oscforge_IoMode_MIN, _oscforge_IoPull_MIN, 0, 0, "", 0, "", _oscforge_IoValueType_MIN, 0, 0, 0, 0, 0, 0, 0}
 #define oscforge_IoConfig_init_zero              {0, 0, {oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero, oscforge_IoBinding_init_zero}}
 #define oscforge_IoConfigGetRequest_init_zero    {0}
 #define oscforge_IoConfigGetResponse_init_zero   {0, false, oscforge_IoConfig_init_zero, ""}
@@ -367,6 +372,10 @@ extern "C" {
 #define oscforge_IoBinding_analog_min_tag        10
 #define oscforge_IoBinding_analog_max_tag        11
 #define oscforge_IoBinding_analog_scale_enabled_tag 12
+#define oscforge_IoBinding_encoder_pin_b_tag     13
+#define oscforge_IoBinding_encoder_min_tag       14
+#define oscforge_IoBinding_encoder_max_tag       15
+#define oscforge_IoBinding_encoder_steps_per_detent_tag 16
 #define oscforge_IoConfig_schema_version_tag     1
 #define oscforge_IoConfig_bindings_tag           2
 #define oscforge_IoConfigGetResponse_ok_tag      1
@@ -506,7 +515,11 @@ X(a, STATIC,   SINGULAR, STRING,   description,       8) \
 X(a, STATIC,   SINGULAR, UENUM,    value_type,        9) \
 X(a, STATIC,   SINGULAR, FLOAT,    analog_min,       10) \
 X(a, STATIC,   SINGULAR, FLOAT,    analog_max,       11) \
-X(a, STATIC,   SINGULAR, BOOL,     analog_scale_enabled,  12)
+X(a, STATIC,   SINGULAR, BOOL,     analog_scale_enabled,  12) \
+X(a, STATIC,   SINGULAR, UINT32,   encoder_pin_b,    13) \
+X(a, STATIC,   SINGULAR, INT32,    encoder_min,      14) \
+X(a, STATIC,   SINGULAR, INT32,    encoder_max,      15) \
+X(a, STATIC,   SINGULAR, UINT32,   encoder_steps_per_detent,  16)
 #define oscforge_IoBinding_CALLBACK NULL
 #define oscforge_IoBinding_DEFAULT NULL
 
@@ -659,14 +672,14 @@ extern const pb_msgdesc_t oscforge_OscForgePacket_msg;
 #define oscforge_ConfigSetRequest_size           384
 #define oscforge_ConfigSetResponse_size          99
 #define oscforge_DeviceConfig_size               177
-#define oscforge_IoBinding_size                  120
+#define oscforge_IoBinding_size                  155
 #define oscforge_IoConfigGetRequest_size         0
-#define oscforge_IoConfigGetResponse_size        2060
-#define oscforge_IoConfigSetRequest_size         1963
+#define oscforge_IoConfigGetResponse_size        2636
+#define oscforge_IoConfigSetRequest_size         2539
 #define oscforge_IoConfigSetResponse_size        99
-#define oscforge_IoConfig_size                   1958
+#define oscforge_IoConfig_size                   2534
 #define oscforge_OscBundle_size                  865
-#define oscforge_OscForgePacket_size             2069
+#define oscforge_OscForgePacket_size             2645
 #define oscforge_OscParam_size                   98
 #define oscforge_PinInfo_size                    25
 #define oscforge_Ping_size                       6

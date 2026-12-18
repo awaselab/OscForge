@@ -99,6 +99,7 @@ enum IoMode {
   IO_MODE_DIGITAL_INPUT = 1;
   IO_MODE_DIGITAL_OUTPUT = 2;
   IO_MODE_ANALOG_INPUT = 3;
+  IO_MODE_ROTARY_ENCODER = 4;
 }
 
 enum IoPull {
@@ -125,6 +126,10 @@ message IoBinding {
   float analog_min = 10;
   float analog_max = 11;
   bool analog_scale_enabled = 12;
+  uint32 encoder_pin_b = 13;
+  int32 encoder_min = 14;
+  int32 encoder_max = 15;
+  uint32 encoder_steps_per_detent = 16;
 }
 
 message IoConfig {

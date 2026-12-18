@@ -34,6 +34,9 @@ are stored in LittleFS and turned into OSC nodes automatically:
 - `analog_in`: averages four ADC1 readings and sends an OSC float normalized to
   `0.0`–`1.0`. OSCQuery `ACCESS` is read-only. Uses the Arduino default 12-bit
   ADC resolution; the value is not a calibrated voltage.
+- `rotary_encoder`: reads quadrature A/B inputs and sends an OSC int32 counter.
+  The counter starts at its minimum, defaults to `0`–`100`, and saturates at
+  either configured limit. OSCQuery `ACCESS` is read-only.
 - `inverted` flips the logical value, e.g. for buttons wired to GND with a pull-up.
 
 The firmware rejects pins that would break USB serial, flash access, or the
@@ -142,10 +145,12 @@ Wi-Fi settings in the JSON: this command also updates Wi-Fi and an omitted
 password is treated as empty. Use `--no-persist` for a temporary test setting.
 
 Binding fields: `pin` (GPIO number), `mode` (`digital_in` / `digital_out` /
-`analog_in` / `disabled`), `pull` (`none` / `up` / `down`, digital inputs only),
-`inverted`, `debounce_ms` (default 20 for digital, 0 for analog), `interval_ms`,
+`analog_in` / `rotary_encoder` / `disabled`), `pull` (`none` / `up` / `down`,
+inputs only), `inverted`, `debounce_ms` (default 20 for digital, 0 for analog
+and encoder), `interval_ms`,
 `osc_path` (max 47 UTF-8 bytes), `description` (max 31 UTF-8 bytes), and
-`value_type` (`bool`, the default, or `int32` for `digital_in` only).
+`value_type` (`bool` by default; `int32` for `digital_in` or
+`rotary_encoder`, whose value is always an int32 counter).
 Up to 16 bindings are supported. Sending an empty `bindings` array clears them.
 
 For example, a button connected between GPIO3 and GND can send the integer
@@ -184,6 +189,34 @@ For a non-centering analog control mapped to a VRChat axis, a binding may set
 `"output_min": -1.0` and `"output_max": 1.0` (for example
 `/input/Horizontal`). The control must be returned to its electrical midpoint
 to send zero; a spring-centered joystick or thumbstick is better for axes.
+
+A rotary encoder binding uses `pin` for A and `pin_b` for B. It reports the
+initial counter value, then one integer per detent; `inverted: true` reverses
+the direction. Configure `min_value` and `max_value` together to set the
+saturating count range. `steps_per_detent` defaults to 4 and may be set from 1
+to 4 for encoder variants with a different number of quadrature transitions per
+click. Set `pull` to `up` or `down` if the encoder outputs need pull resistors.
+`debounce_ms` and `interval_ms` must be zero; quadrature transition decoding
+rejects invalid two-bit changes and cancels partial steps when direction
+reverses.
+For a bare mechanical encoder, connect its common pin to GND and its A/B outputs
+to the configured GPIOs; internal pull-ups keep both inputs high at rest. Use
+3.3 V logic, never 5 V.
+
+For example, add this binding to the existing `bindings` array (an avatar must
+have a compatible integer parameter for the path):
+
+```json
+{
+  "pin": 6,
+  "pin_b": 7,
+  "mode": "rotary_encoder",
+  "pull": "up",
+  "osc_path": "/avatar/parameters/Knob",
+  "min_value": 0,
+  "max_value": 100
+}
+```
 
 Connect a potentiometer's outer pins to GND and 3V3, and its wiper to the ADC
 pin. For a test without a potentiometer, connect the configured ADC input to

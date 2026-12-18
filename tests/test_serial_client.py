@@ -187,6 +187,95 @@ class SerialResponseTest(unittest.TestCase):
                         serial_client.send_io_set(stream, self.proto, args)
                 self.assertEqual(stream.writes, [])
 
+    def test_rotary_encoder_binding_defaults_and_custom_range(self):
+        args = argparse.Namespace(io_json=None, no_persist=True)
+        bindings = (
+            {"pin": 4, "pin_b": 5, "mode": "rotary_encoder", "osc_path": "/encoder"},
+            {
+                "pin": 4,
+                "pin_b": 5,
+                "mode": "rotary_encoder",
+                "osc_path": "/encoder",
+                "min_value": -10,
+                "max_value": 10,
+                "steps_per_detent": 2,
+            },
+        )
+        for binding, expected_range, expected_steps in zip(
+            bindings, ((0, 0), (-10, 10)), (4, 2)
+        ):
+            with self.subTest(binding=binding):
+                board = self.proto.OscForgePacket()
+                board.board_info_resp.pins.add(gpio=4, can_input=True)
+                board.board_info_resp.pins.add(gpio=5, can_input=True)
+                response = self.proto.OscForgePacket()
+                response.io_config_set_resp.ok = True
+                stream = FakeSerial(
+                    serial_client.encode_packet(board) + serial_client.encode_packet(response)
+                )
+                with patch.object(serial_client, "load_config_json", return_value={"bindings": [binding]}):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        serial_client.send_io_set(stream, self.proto, args)
+                requests = [
+                    self.proto.OscForgePacket.FromString(cobs.decode(frame[:-1]))
+                    for frame in stream.writes
+                ]
+                config = requests[1].io_config_set_req.config
+                encoder = config.bindings[0]
+                self.assertEqual(config.schema_version, 3)
+                self.assertEqual(encoder.mode, self.proto.IO_MODE_ROTARY_ENCODER)
+                self.assertEqual(encoder.value_type, self.proto.IO_VALUE_INT32)
+                self.assertEqual(encoder.pull, self.proto.IO_PULL_UP)
+                self.assertEqual(encoder.debounce_ms, 0)
+                self.assertEqual(encoder.encoder_pin_b, 5)
+                self.assertEqual((encoder.encoder_min, encoder.encoder_max), expected_range)
+                self.assertEqual(encoder.encoder_steps_per_detent, expected_steps)
+
+    def test_rotary_encoder_rejects_bad_range_or_step_count_before_writing(self):
+        args = argparse.Namespace(io_json=None, no_persist=True)
+        for binding in (
+            {"pin": 4, "mode": "rotary_encoder"},
+            {"pin": 4, "mode": "rotary_encoder", "pin_b": 4},
+            {
+                "pin": 4,
+                "mode": "rotary_encoder",
+                "pin_b": 5,
+                "min_value": 3,
+                "max_value": 3,
+            },
+            {
+                "pin": 4,
+                "mode": "rotary_encoder",
+                "pin_b": 5,
+                "steps_per_detent": 5,
+            },
+            {
+                "pin": 4,
+                "mode": "rotary_encoder",
+                "pin_b": 5,
+                "value_type": "bool",
+            },
+        ):
+            with self.subTest(binding=binding):
+                stream = FakeSerial(b"")
+                with patch.object(serial_client, "load_config_json", return_value={"bindings": [binding]}):
+                    with self.assertRaises(ValueError):
+                        serial_client.send_io_set(stream, self.proto, args)
+                self.assertEqual(stream.writes, [])
+
+    def test_rotary_encoder_requires_two_supported_input_pins(self):
+        args = argparse.Namespace(io_json=None, no_persist=True)
+        board = self.proto.OscForgePacket()
+        board.board_info_resp.pins.add(gpio=4, can_input=True)
+        board.board_info_resp.pins.add(gpio=5, can_input=False)
+        stream = FakeSerial(serial_client.encode_packet(board))
+        binding = {"pin": 4, "pin_b": 5, "mode": "rotary_encoder", "osc_path": "/encoder"}
+        with patch.object(serial_client, "load_config_json", return_value={"bindings": [binding]}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(ValueError, "usable input pins: 5"):
+                    serial_client.send_io_set(stream, self.proto, args)
+        self.assertEqual(len(stream.writes), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "OscForge.h"
+#include "OscForgeRotaryEncoder.h"
 #include "proto/osc_forge.pb.h"
 
 class WiFiServer;
@@ -35,6 +36,9 @@ class OscForgeImpl {
    uint32_t lastSentMs = 0U;
    uint32_t lastSampleMs = 0U;
    float lastAnalogValue = -1.0F;
+   oscforge::RotaryEncoderDecoder encoder;
+   int32_t encoderValue = 0;
+   bool encoderInitialSent = false;
  };
 
  OscForgeImpl();
@@ -144,5 +148,6 @@ class OscForgeImpl {
  static constexpr const char* kIoConfigPath = "/oscforge_io.pb";
  static constexpr uint32_t kIoSchemaVersion = 1U;
  static constexpr uint32_t kAnalogIoSchemaVersion = 2U;
+ static constexpr uint32_t kRotaryIoSchemaVersion = 3U;
  static constexpr uint32_t kIoMaxTimingMs = 60000U;
 };
