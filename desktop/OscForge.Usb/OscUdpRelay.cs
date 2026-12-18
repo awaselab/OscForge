@@ -57,12 +57,14 @@ public static class OscMessage
     }
 }
 
-/// <summary>Sends relayed USB values to one UDP OSC endpoint.</summary>
+/// <summary>Applies relay rules and sends relayed USB values to one UDP OSC endpoint.</summary>
 public sealed class OscUdpRelay : IDisposable
 {
     private readonly Socket socket;
     private long sent;
     private long failed;
+    private long dropped;
+    private RelayRuleSet rules = RelayRuleSet.Empty;
 
     private OscUdpRelay(IPEndPoint target)
     {
@@ -73,6 +75,14 @@ public sealed class OscUdpRelay : IDisposable
     public IPEndPoint Target { get; }
     public long Sent => Interlocked.Read(ref sent);
     public long Failed => Interlocked.Read(ref failed);
+    public long Dropped => Interlocked.Read(ref dropped);
+
+    /// <summary>Rules applied to each value; replace to update a running relay.</summary>
+    public RelayRuleSet Rules
+    {
+        get => Volatile.Read(ref rules);
+        set => Volatile.Write(ref rules, value ?? throw new ArgumentNullException(nameof(value)));
+    }
 
     public static async Task<OscUdpRelay> CreateAsync(string host, int port, CancellationToken cancellationToken = default)
     {
@@ -93,9 +103,14 @@ public sealed class OscUdpRelay : IDisposable
 
     public void Send(OscBundle bundle)
     {
+        if (Rules.Apply(bundle) is not { } output)
+        {
+            Interlocked.Increment(ref dropped);
+            return;
+        }
         try
         {
-            socket.SendTo(OscMessage.Encode(bundle), Target);
+            socket.SendTo(OscMessage.Encode(output), Target);
             Interlocked.Increment(ref sent);
         }
         catch (Exception ex) when (ex is SocketException or InvalidDataException or ObjectDisposedException)

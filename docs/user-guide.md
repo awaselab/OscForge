@@ -112,6 +112,25 @@ dotnet test desktop/OscForge.Usb.Tests
    button held during a disconnect can stay pressed in VRChat until it changes
    again. Older firmware without PC relay support only starts the monitor and
    keeps its own OSC output; flash the current firmware to use PC relay.
+7. On **Relay rules**, change values before the PC relays them. Select a row
+   on **Monitor** first to prefill **Add rule** with its address. Each rule
+   matches one exact address; addresses without a rule are sent unchanged.
+   - **Send as** renames the address (leave empty to keep it).
+   - **Drop** stops sending that address.
+   - **Scale** maps input min/max linearly to output min/max and clamps to the
+     output range. Swap the output limits to reverse the direction.
+   - **Output type** keeps the incoming type or converts to Boolean (on at
+     0.5 or more after scaling), Integer (rounded), or Float. With **Keep**,
+     an integer input stays an integer, so choose Float for fractional output.
+   - **Invert boolean output** negates Boolean results.
+
+   The rules apply to every numeric or Boolean argument, including each
+   Vector3 component; strings are only renamed or dropped. **Save rules**
+   validates and stores them on this PC (`%LOCALAPPDATA%\OscForge\relay-rules.json`
+   on Windows, `~/Library/Application Support/OscForge/relay-rules.json` on macOS)
+   and applies them to a running relay immediately. Unsaved edits are not
+   applied; **Revert** discards them. The Monitor tab and GPIO rows always show
+   the values received from the ESP32, before rules.
 
 On Windows, if the ESP32's COM port is present but connecting times out after
 using an older build or another serial tool, close the tool, unplug and replug

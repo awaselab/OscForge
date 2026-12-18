@@ -100,6 +100,7 @@ public sealed partial class MainWindow : Window
         monitorTimer.Tick += (_, _) => ShowValues();
         monitorTimer.Start();
         Closing += OnClosing;
+        InitializeRelayRules();
         UpdateControls();
     }
 
@@ -986,6 +987,7 @@ public sealed partial class MainWindow : Window
         }
         var port = PortNumber(RelayPort, "Relay port");
         var relaySender = await OscUdpRelay.CreateAsync(RelayHost.Text?.Trim() ?? "", port);
+        relaySender.Rules = savedRelayRules;
         SyncResponse response;
         try { response = await link.StartRelayAsync(relaySender.Send); }
         catch
@@ -1002,7 +1004,8 @@ public sealed partial class MainWindow : Window
             return;
         }
         relay = relaySender;
-        Status.Text = $"PC relay running to {relaySender.Target}. ESP32 direct OSC is stopped.";
+        Status.Text = $"PC relay running to {relaySender.Target} with {savedRelayRules.Count} saved rule(s). " +
+            "ESP32 direct OSC is stopped." + (relayRulesDirty ? " Unsaved rule edits are not applied." : "");
     });
 
     private void ClearMonitor(object? sender, RoutedEventArgs e) => ResetValues();
@@ -1041,6 +1044,7 @@ public sealed partial class MainWindow : Window
         }
         if (relay is { } active)
             RelayStatus.Text = $"→ {active.Target} · sent {active.Sent}" +
+                (active.Dropped == 0 ? "" : $" · dropped {active.Dropped}") +
                 (active.Failed == 0 ? "" : $" · failed {active.Failed}");
         var invalid = link.InvalidFrames;
         FrameWarnings.IsVisible = invalid != 0;

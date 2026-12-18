@@ -203,6 +203,18 @@ public sealed class UsbTests
         Assert.Equal(OscMessage.Encode(bundle), received.Buffer);
         Assert.Equal(1, relay.Sent);
         Assert.Equal(1, relay.Failed);
+
+        relay.Rules = RelayRuleSet.Create(
+        [
+            new RelayRule { Address = "/v", OutputAddress = "/w", OutputType = RelayOutputType.Int },
+            new RelayRule { Address = "/x", Drop = true }
+        ]);
+        relay.Send(new OscBundle { Address = "/x", Params = { new OscParam { ValInt = 1 } } });
+        relay.Send(bundle);
+        received = await receiver.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(OscMessage.Encode(new OscBundle { Address = "/w", Params = { new OscParam { ValInt = 1 } } }),
+            received.Buffer);
+        Assert.Equal(1, relay.Dropped);
     }
 
     private static OscForgePacket? Feed(UsbFrame parser, IEnumerable<byte> bytes)

@@ -44,10 +44,32 @@ see [development](development.md).
   if a `Pong` reports a mode other than PC relay. Values emitted before the
   device confirmed PC relay, or while disconnected, are not replayed, and no
   release or zero values are synthesized after a disconnect.
-- The relay sends each USB value as one OSC message with the same address,
-  argument types (`i`, `f`, `s`, `T`/`F`), values, and argument order. Vector3
-  values become `,fff`. Incoming OSC (for example digital outputs) is still
-  received by the ESP32 on `localPort`.
+- Without a matching rule, the relay sends each USB value as one OSC message
+  with the same address, argument types (`i`, `f`, `s`, `T`/`F`), values, and
+  argument order. Vector3 values become `,fff`. Incoming OSC (for example
+  digital outputs) is still received by the ESP32 on `localPort`.
+
+### PC relay rules
+
+Relay rules are stored only on the PC as JSON (`format_version` 1) and are
+applied by the desktop app before sending. Each rule matches one exact
+address; addresses must start with `/` and cannot contain whitespace, control
+characters, or `# * , ? [ ] { }`. At most one rule may match an address.
+
+| Field | Effect |
+| --- | --- |
+| `address` | Incoming OSC address to match. |
+| `output_address` | Replacement address; empty keeps `address`. |
+| `drop` | Do not send the message. |
+| `scale`, `in_min`, `in_max`, `out_min`, `out_max` | Linear map, clamped to the output range. `in_min` and `in_max` must differ and all limits must be finite. |
+| `output_type` | `Keep`, `Bool`, `Int`, or `Float`. |
+| `invert` | Negate Boolean output. |
+
+Each int, float, or Boolean argument is converted to a number (`true` = 1,
+`false` = 0), scaled if enabled, then converted to the output type. `Keep`
+uses the incoming argument type; `Bool` is true at 0.5 or more, and `Int`
+rounds half away from zero and saturates to the int32 range. String arguments
+pass through unchanged.
 - Wi-Fi and transport configuration are persisted in LittleFS.
 
 Multi-argument OSC support currently covers Vector3 messages only; OSC bundles

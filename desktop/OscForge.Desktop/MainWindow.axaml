@@ -212,6 +212,75 @@
                     </ListBox>
                 </Grid>
             </TabItem>
+
+            <TabItem Header="Relay rules">
+                <Grid Margin="4,12,4,0" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+                    <TextBlock TextWrapping="Wrap"
+                               Text="Rules change values on this PC while PC relay is running. Each rule matches one exact OSC address; other addresses are sent unchanged. Saved rules are stored on this PC and apply immediately." />
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                        <Button Content="Add rule" Click="AddRelayRule" />
+                        <Button x:Name="RemoveRuleButton" Content="Remove" Click="RemoveRelayRule" IsEnabled="False" />
+                        <Button x:Name="SaveRulesButton" Content="Save rules" Click="SaveRelayRules" IsEnabled="False" />
+                        <Button x:Name="RevertRulesButton" Content="Revert" Click="RevertRelayRules" IsEnabled="False" />
+                    </StackPanel>
+                    <Grid Grid.Row="2" ColumnDefinitions="260,*" ColumnSpacing="12">
+                        <ListBox x:Name="RelayRuleList" SelectionChanged="SelectRelayRule"
+                                 AutomationProperties.Name="Relay rules">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="local:RelayRuleRow">
+                                    <StackPanel Margin="4" Spacing="2">
+                                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Error}" Foreground="Red" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasError}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <ScrollViewer Grid.Column="1">
+                            <StackPanel x:Name="RuleEditor" Spacing="9" Margin="4,0,12,8" IsEnabled="False">
+                                <TextBlock Text="Rule settings" FontSize="18" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                                      ColumnSpacing="8" RowSpacing="7">
+                                    <TextBlock Text="Match address" VerticalAlignment="Center" />
+                                    <TextBox x:Name="RuleAddress" Grid.Column="1" PlaceholderText="/input/Jump"
+                                             TextChanged="RuleTextChanged" AutomationProperties.Name="Match address" />
+                                    <TextBlock Grid.Row="1" Text="Send as" VerticalAlignment="Center" />
+                                    <TextBox x:Name="RuleOutputAddress" Grid.Row="1" Grid.Column="1" PlaceholderText="Same address"
+                                             TextChanged="RuleTextChanged" AutomationProperties.Name="Send as address" />
+                                    <TextBlock Grid.Row="2" Text="Drop" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="RuleDrop" Grid.Row="2" Grid.Column="1" Content="Do not send this address"
+                                              Click="RuleChanged" />
+                                    <TextBlock Grid.Row="3" Text="Scale" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="RuleScale" Grid.Row="3" Grid.Column="1" Content="Map input range to output range (clamped)"
+                                              Click="RuleChanged" />
+                                    <TextBlock Grid.Row="4" Text="Input min / max" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <TextBox x:Name="RuleInMin" Width="100" TextChanged="RuleTextChanged" AutomationProperties.Name="Input minimum" />
+                                        <TextBox x:Name="RuleInMax" Width="100" TextChanged="RuleTextChanged" AutomationProperties.Name="Input maximum" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="5" Text="Output min / max" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <TextBox x:Name="RuleOutMin" Width="100" TextChanged="RuleTextChanged" AutomationProperties.Name="Output minimum" />
+                                        <TextBox x:Name="RuleOutMax" Width="100" TextChanged="RuleTextChanged" AutomationProperties.Name="Output maximum" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="6" Text="Output type" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="RuleOutputType" Grid.Row="6" Grid.Column="1" HorizontalAlignment="Stretch"
+                                              SelectionChanged="RuleChanged" AutomationProperties.Name="Output type">
+                                        <ComboBoxItem Content="Keep incoming type" />
+                                        <ComboBoxItem Content="Boolean (on at 0.5 or more)" />
+                                        <ComboBoxItem Content="Integer (rounded)" />
+                                        <ComboBoxItem Content="Float" />
+                                    </ComboBox>
+                                    <TextBlock Grid.Row="7" Text="Invert" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="RuleInvert" Grid.Row="7" Grid.Column="1" Content="Invert boolean output"
+                                              Click="RuleChanged" />
+                                </Grid>
+                                <TextBlock x:Name="RuleError" IsVisible="False" Foreground="Red" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

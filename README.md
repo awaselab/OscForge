@@ -20,7 +20,9 @@ library into an Arduino sketch.
 
 3. Configure Wi-Fi, the OSC target, and GPIO over USB using
    [OscForge Desktop or the serial client](docs/user-guide.md).
-   The device then sends OSC over the network without a PC relay.
+   The device then sends OSC over the network without a PC relay. Optionally,
+   OscForge Desktop can relay the values from the PC and rename, scale, or
+   convert them first.
 
 For a sketch example, see [Basic.ino](examples/Basic/Basic.ino).
 
