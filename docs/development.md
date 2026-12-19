@@ -145,6 +145,19 @@ license requirements before publishing the draft. For macOS distribution, sign
 with Developer ID and [notarize the app](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 before publishing its ZIP.
 
+The desktop projects commit NuGet `packages.lock.json` files, and the workflow
+restores in locked mode with the NuGet cache keyed on them. After changing a
+package reference or the published RIDs in
+[Directory.Build.props](../desktop/Directory.Build.props), regenerate them:
+
+```bash
+dotnet restore desktop/OscForge.Usb.Tests/OscForge.Usb.Tests.csproj --force-evaluate
+dotnet restore desktop/OscForge.Desktop/OscForge.Desktop.csproj --force-evaluate
+```
+
+`PublishAot` is set in the desktop project rather than on the command line, so
+the AOT compiler packages are part of the same lock file.
+
 When changing a workflow's action versions, run `gh actions-lock` from the
 repository root (install the extension with `gh extension install github/gh-actions-lock`).
 Commit the workflow and regenerated [lockfile](../.github/workflows/actions.lock)

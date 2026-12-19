@@ -27,6 +27,7 @@ jobs:
     env:
       RID: ${{ matrix.rid }}
       RestoreSources: https://api.nuget.org/v3/index.json
+      RestoreLockedMode: true
     steps:
       - name: Set packaging variables
         shell: bash
@@ -49,6 +50,8 @@ jobs:
       - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '11.0.x'
+          cache: true
+          cache-dependency-path: desktop/*/packages.lock.json
 
       - name: Test USB library
         run: dotnet test desktop/OscForge.Usb.Tests/OscForge.Usb.Tests.csproj -c Release -p:JsonSerializerIsReflectionEnabledByDefault=false
@@ -57,7 +60,7 @@ jobs:
         shell: bash
         run: |
           dotnet publish desktop/OscForge.Desktop/OscForge.Desktop.csproj \
-            -c Release -r "$RID" --self-contained -p:PublishAot=true -warnaserror:IL2026,IL3050 \
+            -c Release -r "$RID" --self-contained -warnaserror:IL2026,IL3050 \
             -p:Version="$APP_VERSION" --output "$PUBLISH_DIR"
 
       - name: Separate debug symbols from the distribution
