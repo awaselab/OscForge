@@ -22,4 +22,10 @@ public sealed partial class App : Application
             desktop.MainWindow = new MainWindow();
         base.OnFrameworkInitializationCompleted();
     }
+
+    private void ShowAbout(object? sender, EventArgs e)
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow main })
+            main.ShowAbout();
+    }
 }

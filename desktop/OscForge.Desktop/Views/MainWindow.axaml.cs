@@ -16,6 +16,22 @@ public sealed partial class MainWindow : Window
         Closing += OnClosing;
     }
 
+    private AboutWindow? about;
+
+    public void ShowAbout()
+    {
+        if (about is not null)
+        {
+            about.Activate();
+            return;
+        }
+        about = new AboutWindow();
+        about.Closed += (_, _) => about = null;
+        about.Show(this);
+    }
+
+    private void OpenAbout(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowAbout();
+
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (viewModel.Device.CanCloseNow)

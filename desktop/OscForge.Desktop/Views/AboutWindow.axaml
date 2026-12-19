@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Oscforge.Desktop.Views.AboutWindow"
+        Title="About OscForge" Width="380" SizeToContent="Height"
+        CanResize="False" CanMinimize="False" CanMaximize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+    <StackPanel Margin="28,28,28,24" Spacing="14" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="2" HorizontalAlignment="Center">
+            <TextBlock Text="OscForge" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <SelectableTextBlock x:Name="VersionText" Classes="caption" HorizontalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Classes="subtle" TextAlignment="Center"
+                   Text="USB setup, live monitor, and PC relay for OscForge ESP32 boards that send OSC to VRChat." />
+        <HyperlinkButton Content="github.com/awaselab/OscForge" HorizontalAlignment="Center"
+                         NavigateUri="https://github.com/awaselab/OscForge" />
+        <TextBlock Classes="caption" TextAlignment="Center" TextWrapping="Wrap"
+                   Text="Released under the MIT License. Built with Avalonia and CommunityToolkit.Mvvm." />
+        <Button Classes="accent" Content="OK" MinWidth="88" HorizontalAlignment="Center" IsDefault="True" IsCancel="True"
+                Click="CloseWindow" />
+    </StackPanel>
+</Window>

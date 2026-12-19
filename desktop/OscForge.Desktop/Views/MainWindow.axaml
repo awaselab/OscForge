@@ -17,6 +17,9 @@
                         <TextBlock Classes="caption" Text="USB setup and live monitor" />
                     </StackPanel>
                 </StackPanel>
+                <Button DockPanel.Dock="Bottom" Content="About OscForge" Foreground="{DynamicResource SubtleTextBrush}" Click="OpenAbout"
+                        Background="Transparent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Padding="12,8" />
                 <ListBox Classes="nav" SelectedIndex="{Binding SelectedPageIndex}"
                          AutomationProperties.Name="Pages">
                     <ListBoxItem>

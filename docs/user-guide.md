@@ -78,6 +78,8 @@ dotnet test desktop/OscForge.Usb.Tests
    The bar at the top shows the board, firmware, port, and current mode
    (Standalone, Monitoring, or PC relay); use the sidebar to switch between the
    **Network**, **GPIO**, **Monitor**, and **Relay rules** pages.
+   **About OscForge** (at the bottom of the sidebar, or in the application
+   menu on macOS) shows the app version.
 2. On **Network**, click **Read from device** to load Wi-Fi and OSC settings, then
    **Save to device** to apply and persist your edits. The Wi-Fi password is
    transferred over USB for editing, masked in the form, and not saved by the app.
