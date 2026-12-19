@@ -107,6 +107,23 @@ When applying the device configuration with `config-set`, include the existing
 Wi-Fi settings in the JSON: this command also updates Wi-Fi and an omitted
 password is treated as empty. Use `--no-persist` for a temporary test setting.
 
+## Desktop app structure
+
+`desktop/OscForge.Desktop` uses MVVM with CommunityToolkit.Mvvm source
+generators and compiled bindings, so it stays Native AOT compatible:
+
+- `Services/DeviceContext.cs` owns the USB session, board capabilities,
+  operation mode, busy flag, status line, and the active PC relay sender.
+  Pages run device operations through `DeviceContext.RunAsync`.
+- `ViewModels/` has one view model per page (`Network`, `Gpio`, `Monitor`,
+  `RelayRules`) plus `MainWindowViewModel` for the port selector, navigation,
+  and the 100 ms monitor poll.
+- `Views/` has the window shell (sidebar, connection bar, status bar) and one
+  `UserControl` per page. Keep views free of device logic; code-behind is
+  limited to view-only concerns such as focus.
+- `Styles/Theme.axaml` defines the light and dark brushes, card, typography,
+  and navigation styles. The app follows the OS theme.
+
 ## Automated desktop packages
 
 Run **OscForge Desktop packages** manually from the Actions tab to test the

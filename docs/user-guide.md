@@ -75,9 +75,14 @@ dotnet test desktop/OscForge.Usb.Tests
 1. Connect the ESP32 by USB, select its serial port (`COM…` on Windows or
    `/dev/cu.usbmodem…` on macOS), and click **Connect**. Close any other serial
    monitor or CLI using that port first. Use **Refresh ports** after plugging in.
+   The bar at the top shows the board, firmware, port, and current mode
+   (Standalone, Monitoring, or PC relay); use the sidebar to switch between the
+   **Network**, **GPIO**, **Monitor**, and **Relay rules** pages.
 2. On **Network**, click **Read from device** to load Wi-Fi and OSC settings, then
    **Save to device** to apply and persist your edits. The Wi-Fi password is
    transferred over USB for editing, masked in the form, and not saved by the app.
+   The static IP, subnet mask, and gateway fields are editable only when
+   **Use DHCP** is off.
 3. On **GPIO**, read the bindings first; saving replaces the full list. Add,
    duplicate, or remove entries, then choose a pin and mode from the form.
    The Button, Analog, and Rotary encoder templates add a ready-to-edit binding.
@@ -86,7 +91,7 @@ dotnet test desktop/OscForge.Usb.Tests
    the selected mode and reports invalid values inline. Schema version is
    selected automatically based on whether analog inputs (v2) or rotary
    encoders (v3) are configured.
-4. After reading both Network and GPIO settings, use **Export profile** to
+4. After reading both Network and GPIO settings, use **Profile** → **Export profile** to
    save an `.oscforge.json` file. It includes OSC/device settings, GPIO
    bindings, and source-board capability metadata; Wi-Fi SSID and password are
    never included. **Import profile (replace)** loads its device and GPIO
@@ -129,7 +134,7 @@ dotnet test desktop/OscForge.Usb.Tests
    validates and stores them on this PC (`%LOCALAPPDATA%\OscForge\relay-rules.json`
    on Windows, `~/Library/Application Support/OscForge/relay-rules.json` on macOS)
    and applies them to a running relay immediately. Unsaved edits are not
-   applied; **Revert** discards them. The Monitor tab and GPIO rows always show
+   applied; **Revert** discards them. The Monitor page and GPIO rows always show
    the values received from the ESP32, before rules.
 
 On Windows, if the ESP32's COM port is present but connecting times out after

@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Oscforge.Desktop.ViewModels"
+             x:Class="Oscforge.Desktop.Views.NetworkView"
+             x:DataType="vm:NetworkViewModel">
+    <ScrollViewer>
+        <StackPanel Margin="24,20,24,24" Spacing="16" MaxWidth="860" HorizontalAlignment="Left">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="pageTitle" Text="Network" />
+                    <TextBlock Classes="subtle"
+                               Text="The ESP32 sends OSC directly to VRChat. The desktop app sends OSC only while PC relay is running on the Monitor page." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                    <Button Content="Read from device" Command="{Binding ReadCommand}" />
+                    <Button Classes="accent" Content="Save to device" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" />
+                </StackPanel>
+            </Grid>
+
+            <Border Classes="card">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="cardTitle" Text="Device and OSC" />
+                        <TextBlock Classes="caption" Text="OSCQuery advertises the device to VRChat; Direct UDP sends to a fixed host and port." />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="12">
+                        <StackPanel>
+                            <TextBlock Classes="field" Text="Device name" />
+                            <TextBox Text="{Binding DeviceName}" AutomationProperties.Name="Device name" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="field" Text="OSC transport" />
+                            <ComboBox SelectedIndex="{Binding TransportIndex}" AutomationProperties.Name="OSC transport">
+                                <ComboBoxItem Content="OSCQuery" />
+                                <ComboBoxItem Content="Direct UDP" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+                            <TextBlock Classes="field" Text="OSCQuery service name" />
+                            <TextBox Text="{Binding ServiceName}" AutomationProperties.Name="OSCQuery service name" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2">
+                            <TextBlock Classes="field" Text="VRChat host (Direct UDP)" />
+                            <TextBox Text="{Binding TargetHost}" AutomationProperties.Name="VRChat host" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="1">
+                            <TextBlock Classes="field" Text="Target port" />
+                            <TextBox Text="{Binding TargetPort}" AutomationProperties.Name="Target port" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="3">
+                            <TextBlock Classes="field" Text="Local OSC port" />
+                            <TextBox Text="{Binding LocalPort}" AutomationProperties.Name="Local OSC port" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="cardTitle" Text="Wi-Fi" />
+                        <TextBlock Classes="caption" Text="The password is transferred over USB for editing and is not stored by this app." />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="12">
+                        <StackPanel>
+                            <TextBlock Classes="field" Text="Wi-Fi SSID" />
+                            <TextBox Text="{Binding Ssid}" AutomationProperties.Name="Wi-Fi SSID" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="field" Text="Wi-Fi password" />
+                            <TextBox Text="{Binding Password}" PasswordChar="*" RevealPassword="False" IsUndoEnabled="False"
+                                     AutomationProperties.Name="Wi-Fi password" />
+                        </StackPanel>
+                        <CheckBox Grid.Row="1" Content="Use DHCP" IsChecked="{Binding UseDhcp}" />
+                        <StackPanel Grid.Row="2" IsEnabled="{Binding !UseDhcp}">
+                            <TextBlock Classes="field" Text="Static IP" />
+                            <TextBox Text="{Binding StaticIp}" AutomationProperties.Name="Static IP" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="1" IsEnabled="{Binding !UseDhcp}">
+                            <TextBlock Classes="field" Text="Subnet mask" />
+                            <TextBox Text="{Binding SubnetMask}" AutomationProperties.Name="Subnet mask" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="3" IsEnabled="{Binding !UseDhcp}">
+                            <TextBlock Classes="field" Text="Gateway" />
+                            <TextBox Text="{Binding Gateway}" AutomationProperties.Name="Gateway" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

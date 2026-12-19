@@ -1,0 +1,100 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Oscforge.Desktop.ViewModels"
+        xmlns:views="using:Oscforge.Desktop.Views"
+        x:Class="Oscforge.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="OscForge" Width="1120" Height="760" MinWidth="820" MinHeight="560"
+        Background="{DynamicResource AppBackgroundBrush}">
+    <Grid ColumnDefinitions="220,*">
+        <!-- Sidebar -->
+        <Border Background="{DynamicResource SidebarBackgroundBrush}"
+                BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="12,18,12,12">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="6,0,0,22">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="OscForge" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Classes="caption" Text="USB setup and live monitor" />
+                    </StackPanel>
+                </StackPanel>
+                <ListBox Classes="nav" SelectedIndex="{Binding SelectedPageIndex}"
+                         AutomationProperties.Name="Pages">
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <PathIcon Data="{StaticResource NetworkIcon}" />
+                            <TextBlock Text="Network" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <PathIcon Data="{StaticResource GpioIcon}" />
+                            <TextBlock Text="GPIO" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <PathIcon Data="{StaticResource MonitorIcon}" />
+                            <TextBlock Text="Monitor" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <PathIcon Data="{StaticResource RelayRulesIcon}" />
+                            <TextBlock Text="Relay rules" />
+                        </StackPanel>
+                    </ListBoxItem>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+            <!-- Connection bar -->
+            <Border BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,0,0,1"
+                    Background="{DynamicResource SurfaceBrush}" Padding="20,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Ellipse Classes="status"
+                                 Classes.online="{Binding Device.IsConnected}"
+                                 Classes.active="{Binding IsModeActive}" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding ModeLabel}" FontWeight="SemiBold" />
+                            <TextBlock Classes="caption" Text="{Binding Device.ConnectionStatus}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <ComboBox Width="260" ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}"
+                                  IsEnabled="{Binding CanSelectPort}" PlaceholderText="Select a USB serial port"
+                                  AutomationProperties.Name="USB serial port" />
+                        <Button Content="Refresh ports" Command="{Binding RefreshPortsCommand}"
+                                IsEnabled="{Binding CanSelectPort}" />
+                        <Button Classes="accent" MinWidth="104" Content="{Binding ConnectButtonText}"
+                                Command="{Binding ToggleConnectionCommand}" IsEnabled="{Binding CanConnect}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Pages -->
+            <DockPanel Grid.Row="1">
+                <Border DockPanel.Dock="Top" Classes="banner info" Margin="24,16,24,0"
+                        IsVisible="{Binding !Device.IsConnected}">
+                    <TextBlock Text="Connect to an OscForge board over USB to read and edit its settings." />
+                </Border>
+                <Panel IsEnabled="{Binding Device.CanUseTools}">
+                    <Panel IsVisible="{Binding IsNetworkPage}"><views:NetworkView DataContext="{Binding Network}" /></Panel>
+                    <Panel IsVisible="{Binding IsGpioPage}"><views:GpioView DataContext="{Binding Gpio}" /></Panel>
+                    <Panel IsVisible="{Binding IsMonitorPage}"><views:MonitorView DataContext="{Binding Monitor}" /></Panel>
+                    <Panel IsVisible="{Binding IsRelayRulesPage}"><views:RelayRulesView DataContext="{Binding RelayRules}" /></Panel>
+                </Panel>
+            </DockPanel>
+
+            <!-- Status bar -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,1,0,0"
+                    Background="{DynamicResource SurfaceBrush}" Padding="20,8">
+                <StackPanel Spacing="2">
+                    <SelectableTextBlock Text="{Binding Device.Status}" TextWrapping="Wrap" />
+                    <TextBlock Classes="error" Text="{Binding Device.FrameWarning}" IsVisible="{Binding Device.HasFrameWarning}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,161 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F5F7" />
+                    <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#EBEDF0" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="SurfaceBorderBrush" Color="#DFE2E6" />
+                    <SolidColorBrush x:Key="SubtleTextBrush" Color="#5E6670" />
+                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#C42B1C" />
+                    <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FFF4CE" />
+                    <SolidColorBrush x:Key="WarningBorderBrush" Color="#EBCB76" />
+                    <SolidColorBrush x:Key="InfoBackgroundBrush" Color="#E6F0FB" />
+                    <SolidColorBrush x:Key="InfoBorderBrush" Color="#B9D3F0" />
+                    <SolidColorBrush x:Key="TagBackgroundBrush" Color="#EDEFF2" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#1B1C1F" />
+                    <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#151619" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#24262A" />
+                    <SolidColorBrush x:Key="SurfaceBorderBrush" Color="#34373C" />
+                    <SolidColorBrush x:Key="SubtleTextBrush" Color="#A3A9B1" />
+                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF99A4" />
+                    <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#3A3118" />
+                    <SolidColorBrush x:Key="WarningBorderBrush" Color="#6B5A24" />
+                    <SolidColorBrush x:Key="InfoBackgroundBrush" Color="#1C2938" />
+                    <SolidColorBrush x:Key="InfoBorderBrush" Color="#2F4A68" />
+                    <SolidColorBrush x:Key="TagBackgroundBrush" Color="#30333A" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <SolidColorBrush x:Key="OnlineBrush" Color="#2EA85F" />
+            <SolidColorBrush x:Key="ActiveBrush" Color="#E39B12" />
+            <SolidColorBrush x:Key="OfflineBrush" Color="#8A9099" />
+            <FontFamily x:Key="MonoFont">Menlo, Consolas, Cascadia Mono, Courier New</FontFamily>
+
+            <StreamGeometry x:Key="NetworkIcon">M1.39,9.39 A15,15 0 0 1 22.61,9.39 L20.84,11.16 A12.5,12.5 0 0 0 3.16,11.16 Z M4.93,12.93 A10,10 0 0 1 19.07,12.93 L17.30,14.70 A7.5,7.5 0 0 0 6.70,14.70 Z M10,19 A2,2 0 1 0 14,19 A2,2 0 1 0 10,19 Z</StreamGeometry>
+            <StreamGeometry x:Key="GpioIcon">F1 M6,6 H18 V18 H6 Z M8,8 V16 H16 V8 Z M10,10 H14 V14 H10 Z M8.5,2 H10 V6 H8.5 Z M14,2 H15.5 V6 H14 Z M8.5,18 H10 V22 H8.5 Z M14,18 H15.5 V22 H14 Z M2,8.5 H6 V10 H2 Z M2,14 H6 V15.5 H2 Z M18,8.5 H22 V10 H18 Z M18,14 H22 V15.5 H18 Z</StreamGeometry>
+            <StreamGeometry x:Key="MonitorIcon">M3,20 H21 V22 H3 Z M5,12 H8 V18 H5 Z M10.5,5 H13.5 V18 H10.5 Z M16,9 H19 V18 H16 Z</StreamGeometry>
+            <StreamGeometry x:Key="RelayRulesIcon">M3,5 H21 V7 H3 Z M3,11 H21 V13 H3 Z M3,17 H21 V19 H3 Z M5.5,6 A2.5,2.5 0 1 0 10.5,6 A2.5,2.5 0 1 0 5.5,6 Z M13.5,12 A2.5,2.5 0 1 0 18.5,12 A2.5,2.5 0 1 0 13.5,12 Z M7.5,18 A2.5,2.5 0 1 0 12.5,18 A2.5,2.5 0 1 0 7.5,18 Z</StreamGeometry>
+        </ResourceDictionary>
+    </Styles.Resources>
+
+    <!-- Surfaces -->
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="18" />
+    </Style>
+    <Style Selector="Border.banner">
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="Border.banner.info">
+        <Setter Property="Background" Value="{DynamicResource InfoBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource InfoBorderBrush}" />
+    </Style>
+    <Style Selector="Border.banner.warning">
+        <Setter Property="Background" Value="{DynamicResource WarningBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+    </Style>
+    <Style Selector="Border.banner > TextBlock">
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.tag">
+        <Setter Property="Background" Value="{DynamicResource TagBackgroundBrush}" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="6,1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.tag > TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    </Style>
+
+    <!-- Typography -->
+    <Style Selector="TextBlock.pageTitle">
+        <Setter Property="FontSize" Value="26" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.cardTitle">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.subtle">
+        <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.field">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="TextBlock.formLabel">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.error">
+        <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    </Style>
+
+    <!-- Status indicator -->
+    <Style Selector="Ellipse.status">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Height" Value="10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{StaticResource OfflineBrush}" />
+    </Style>
+    <Style Selector="Ellipse.status.online">
+        <Setter Property="Fill" Value="{StaticResource OnlineBrush}" />
+    </Style>
+    <Style Selector="Ellipse.status.active">
+        <Setter Property="Fill" Value="{StaticResource ActiveBrush}" />
+    </Style>
+
+    <!-- Lists -->
+    <Style Selector="ListBox.plain">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.plain ListBoxItem">
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Margin" Value="0,1" />
+    </Style>
+
+    <!-- Sidebar navigation -->
+    <Style Selector="ListBox.nav">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem">
+        <Setter Property="Padding" Value="12,9" />
+        <Setter Property="Margin" Value="0,2" />
+        <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem PathIcon">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+
+    <!-- Forms -->
+    <Style Selector="ComboBox">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+</Styles>

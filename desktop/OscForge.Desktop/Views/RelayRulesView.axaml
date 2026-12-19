@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Oscforge.Desktop.ViewModels"
+             x:Class="Oscforge.Desktop.Views.RelayRulesView"
+             x:DataType="vm:RelayRulesViewModel">
+    <Grid Margin="24,20,24,24" RowDefinitions="Auto,*" RowSpacing="16">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="pageTitle" Text="Relay rules" />
+                <TextBlock Classes="subtle"
+                           Text="Rules change values on this PC while PC relay is running. Each rule matches one exact OSC address; other addresses are sent unchanged. Saved rules are stored on this PC and apply immediately." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <Button Content="Revert" Command="{Binding RevertRulesCommand}" IsEnabled="{Binding CanSaveOrRevert}" />
+                <Button Classes="accent" Content="Save rules" Command="{Binding SaveRulesCommand}" IsEnabled="{Binding CanSaveOrRevert}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="320,*" ColumnSpacing="16">
+            <Border Classes="card" Padding="12">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Classes="cardTitle" Text="Rules" Margin="6,2,6,10" />
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,10,0,0">
+                        <Button Classes="accent" Content="Add rule" Command="{Binding AddRuleCommand}" />
+                        <Button Content="Remove" Command="{Binding RemoveRuleCommand}" IsEnabled="{Binding CanRemove}" />
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Classes="caption" Margin="6,8,6,0" TextWrapping="Wrap"
+                               Text="Tip: select a row on the Monitor page first to prefill Add rule with its address." />
+                    <Panel>
+                        <TextBlock Classes="subtle" Margin="6" IsVisible="{Binding !Rows.Count}"
+                                   Text="No rules. Addresses are relayed unchanged." />
+                        <ListBox Classes="plain" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRule}"
+                                 AutomationProperties.Name="Relay rules">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RelayRuleRow">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Classes="mono" Text="{Binding Headline}" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="caption" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                        <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Panel>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer Grid.Column="1">
+                <Border Classes="card" VerticalAlignment="Top" Margin="0,0,12,0">
+                    <StackPanel Spacing="12" IsEnabled="{Binding IsEditorEnabled}">
+                        <TextBlock Classes="cardTitle" Text="Rule settings" />
+                        <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                              ColumnSpacing="12" RowSpacing="10">
+                            <TextBlock Classes="formLabel" Text="Match address" />
+                            <TextBox x:Name="RuleAddress" Grid.Column="1" PlaceholderText="/input/Jump"
+                                     Text="{Binding Address}" AutomationProperties.Name="Match address" />
+
+                            <TextBlock Grid.Row="1" Classes="formLabel" Text="Send as" />
+                            <TextBox Grid.Row="1" Grid.Column="1" PlaceholderText="Same address"
+                                     Text="{Binding OutputAddress}" IsEnabled="{Binding CanEditOutput}"
+                                     AutomationProperties.Name="Send as address" />
+
+                            <TextBlock Grid.Row="2" Classes="formLabel" Text="Drop" />
+                            <CheckBox Grid.Row="2" Grid.Column="1" Content="Do not send this address" IsChecked="{Binding Drop}" />
+
+                            <TextBlock Grid.Row="3" Classes="formLabel" Text="Scale" />
+                            <CheckBox Grid.Row="3" Grid.Column="1" Content="Map input range to output range (clamped)"
+                                      IsChecked="{Binding Scale}" IsEnabled="{Binding CanEditOutput}" />
+
+                            <TextBlock Grid.Row="4" Classes="formLabel" Text="Input min / max" />
+                            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <TextBox Width="120" Text="{Binding InMin}" IsEnabled="{Binding CanEditRange}" AutomationProperties.Name="Input minimum" />
+                                <TextBox Width="120" Text="{Binding InMax}" IsEnabled="{Binding CanEditRange}" AutomationProperties.Name="Input maximum" />
+                            </StackPanel>
+
+                            <TextBlock Grid.Row="5" Classes="formLabel" Text="Output min / max" />
+                            <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <TextBox Width="120" Text="{Binding OutMin}" IsEnabled="{Binding CanEditRange}" AutomationProperties.Name="Output minimum" />
+                                <TextBox Width="120" Text="{Binding OutMax}" IsEnabled="{Binding CanEditRange}" AutomationProperties.Name="Output maximum" />
+                            </StackPanel>
+
+                            <TextBlock Grid.Row="6" Classes="formLabel" Text="Output type" />
+                            <ComboBox Grid.Row="6" Grid.Column="1" SelectedIndex="{Binding OutputTypeIndex}"
+                                      IsEnabled="{Binding CanEditOutput}" AutomationProperties.Name="Output type">
+                                <ComboBoxItem Content="Keep incoming type" />
+                                <ComboBoxItem Content="Boolean (on at 0.5 or more)" />
+                                <ComboBoxItem Content="Integer (rounded)" />
+                                <ComboBoxItem Content="Float" />
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="7" Classes="formLabel" Text="Invert" />
+                            <CheckBox Grid.Row="7" Grid.Column="1" Content="Invert boolean output"
+                                      IsChecked="{Binding Invert}" IsEnabled="{Binding CanEditInvert}" />
+                        </Grid>
+                        <TextBlock Classes="error" Text="{Binding RuleError}" IsVisible="{Binding ShowRuleError}" />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>
