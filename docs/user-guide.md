@@ -59,8 +59,9 @@ a separate .NET runtime install:
 
 - **Windows x64:** Extract `OscForge-Desktop-win-x64.zip` and run
   `OscForge.Desktop.exe` from the extracted folder.
-- **macOS:** Use `OscForge-Desktop-osx-arm64.zip` for Apple Silicon or
-  `OscForge-Desktop-osx-x64.zip` for Intel, and extract `OscForge.app`.
+- **macOS (Apple Silicon):** Extract `OscForge.app` from
+  `OscForge-Desktop-osx-arm64.zip`. On an Intel Mac, use the
+  source build below; the Firmware page also works there.
   The current builds are ad hoc signed for bundle integrity, not Developer ID
   signed or notarized. Gatekeeper can still block a downloaded app; use the
   source build below until a Developer ID-signed and notarized release is available.
@@ -71,6 +72,41 @@ To build from source with the .NET 11 SDK:
 dotnet run --project desktop/OscForge.Desktop
 dotnet test desktop/OscForge.Usb.Tests
 ```
+
+### Install or update firmware
+
+The **Firmware** page supports only the **Seeed XIAO ESP32C3** and writes
+the generic OscForge firmware bundled with the desktop release. Use USB data
+and an internet connection: the app downloads a verified Espressif flashing
+tool without installing Python, VS Code, or PlatformIO. A source build needs
+the [firmware package target](development.md#desktop-firmware-packaging-and-verification)
+before running the app.
+
+1. For an update, read both Network and GPIO settings, then use
+   **Profile** → **Export profile** from **GPIO**. Include the Wi-Fi password
+   only if you can store the file securely. Normal flashing keeps the Wi-Fi and GPIO settings of a
+   compatible OscForge installation; it cannot recover settings from a corrupt
+   or differently laid-out filesystem.
+2. Close other serial tools and select the board's port in the top bar. You
+   do not need to click **Connect**. If an OscForge session is open, the app
+   closes it before writing. Open **Firmware** and confirm the board and
+   overwrite warning. A custom sketch will be replaced. Leave **Erase all
+   flash first** off unless you want to delete all flash data, including
+   Wi-Fi credentials and GPIO settings.
+3. Click **Write firmware**. Preparation (checks and download) can be
+   canceled; once it ends, the write cannot be canceled. Keep the USB cable
+   connected until the app reports success or failure.
+4. After success, press RESET or power-cycle without holding BOOT if the
+   board remains in download mode. Click **Refresh ports**, select the port
+   (it can change), and click **Connect** to continue to Network and GPIO.
+
+If flashing fails or no normal port appears, unplug USB, hold **BOOT** while
+plugging the board back in, then release **BOOT**. Click **Refresh ports** and
+select the download-mode port, tick **Board is already in BOOT download mode**,
+confirm, and retry. A failed write does not require a full erase. If no port
+appears, check the cable and try another USB port.
+
+### Configure and use the board
 
 1. Connect the ESP32 by USB, select its serial port (`COM…` on Windows or
    `/dev/cu.usbmodem…` on macOS), and click **Connect**. Close any other serial

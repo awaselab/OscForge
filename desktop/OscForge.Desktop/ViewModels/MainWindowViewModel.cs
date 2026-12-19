@@ -16,6 +16,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         Ports = [];
         Device = new DeviceContext();
+        Firmware = new FirmwareViewModel(Device);
         Network = new NetworkViewModel(Device);
         Gpio = new GpioViewModel(Device, Network, files);
         MonitorViewModel? monitor = null;
@@ -34,6 +35,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public GpioViewModel Gpio { get; }
     public MonitorViewModel Monitor { get; }
     public RelayRulesViewModel RelayRules { get; }
+    public FirmwareViewModel Firmware { get; }
 
     [ObservableProperty] public partial string[] Ports { get; private set; }
 
@@ -41,14 +43,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CanConnect))]
     public partial string? SelectedPort { get; set; }
 
+    partial void OnSelectedPortChanged(string? value) => Firmware.Port = value;
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNetworkPage), nameof(IsGpioPage), nameof(IsMonitorPage), nameof(IsRelayRulesPage))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkPage), nameof(IsGpioPage), nameof(IsMonitorPage), nameof(IsRelayRulesPage), nameof(IsFirmwarePage))]
     public partial int SelectedPageIndex { get; set; }
 
     public bool IsNetworkPage => SelectedPageIndex == 0;
     public bool IsGpioPage => SelectedPageIndex == 1;
     public bool IsMonitorPage => SelectedPageIndex == 2;
     public bool IsRelayRulesPage => SelectedPageIndex == 3;
+    public bool IsFirmwarePage => SelectedPageIndex == 4;
 
     public bool CanSelectPort => !Device.IsBusy && !Device.IsConnected;
     public bool CanConnect => !Device.IsBusy && (Device.IsConnected || SelectedPort is not null);

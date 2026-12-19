@@ -133,7 +133,7 @@ generators and compiled bindings, so it stays Native AOT compatible:
   operation mode, busy flag, status line, and the active PC relay sender.
   Pages run device operations through `DeviceContext.RunAsync`.
 - `ViewModels/` has one view model per page (`Network`, `Gpio`, `Monitor`,
-  `RelayRules`) plus `MainWindowViewModel` for the port selector, navigation,
+  `RelayRules`, `Firmware`) plus `MainWindowViewModel` for the port selector, navigation,
   and the 100 ms monitor poll.
 - `Views/` has the window shell (sidebar, connection bar, status bar) and one
   `UserControl` per page. Keep views free of device logic; code-behind is
@@ -144,8 +144,9 @@ generators and compiled bindings, so it stays Native AOT compatible:
 ## Automated desktop packages
 
 Run **OscForge Desktop packages** manually from the Actions tab to test the
-packaging workflow. It runs the USB tests and uploads all three Native AOT ZIPs
-as workflow artifacts without creating a release. Debug symbols are uploaded
+packaging workflow. It builds and checks the XIAO ESP32C3 firmware, runs the USB
+tests, and uploads the firmware ZIP and the Windows x64 and Apple Silicon Native
+AOT ZIPs as workflow artifacts without creating a release. Debug symbols are uploaded
 as separate `OscForge-Symbols-*` artifacts and are not included in the release ZIPs.
 
 To prepare a release, tag a commit that contains the workflow and push the tag:
@@ -156,8 +157,8 @@ git push origin desktop-v0.1.0
 ```
 
 Use `desktop-vX.Y.Z` for a desktop release or append a prerelease suffix such
-as `-rc.1`. After all three packages pass their build jobs, the workflow attaches
-the ZIPs to a draft GitHub Release. Check the packages and bundled dependency
+as `-rc.1`. After the firmware and both desktop packages pass their build jobs,
+the workflow attaches the ZIPs to a draft GitHub Release. Check the packages and bundled dependency
 license requirements before publishing the draft. For macOS distribution, sign
 with Developer ID and [notarize the app](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 before publishing its ZIP.
@@ -179,6 +180,68 @@ When changing a workflow's action versions, run `gh actions-lock` from the
 repository root (install the extension with `gh extension install github/gh-actions-lock`).
 Commit the workflow and regenerated [lockfile](../.github/workflows/actions.lock)
 together. Use `gh actions-lock --verify` to check the pinned commits.
+
+## Desktop firmware packaging and verification
+
+```bash
+uv run --locked platformio run -e seeed_xiao_esp32c3 -t firmware-package
+dotnet test desktop/OscForge.Usb.Tests/OscForge.Usb.Tests.csproj -p:JsonSerializerIsReflectionEnabledByDefault=false
+dotnet run --project desktop/OscForge.Desktop
+```
+
+The generic board environment pins the PlatformIO platform to the verified
+partition layout. The packaging target validates the upload offsets and layout and
+outputs `firmware-package/` and `firmware-package.zip` under
+`.pio/build/seeed_xiao_esp32c3/`. The desktop build picks up this directory
+automatically. CI attaches the ZIP as `OscForge-Firmware-seeed_xiao_esp32c3.zip`
+and bundles the same files in each desktop package. There is no separate
+firmware download or local image selection in the app.
+
+The package keeps the bootloader, partition table, `boot_app0.bin`, and
+application as separate images instead of one merged binary. A merged image
+written at `0x0` pads the gap between images, so it would overwrite NVS
+(`0x9000`–`0xDFFF`). Separate 4 KiB-aligned writes leave NVS and LittleFS
+untouched during a normal update.
+
+[Espressif's standalone esptool](https://github.com/espressif/esptool/releases/tag/v5.2.0)
+supports both desktop targets, handles ESP serial resets and write verification,
+and does not require Python at runtime. The app downloads and checks the pinned
+archive for Windows x64 or macOS (arm64, or amd64 for Intel source builds), extracts only the executable into a temporary directory,
+and runs it without a shell. The GPL-2.0-or-later tool is obtained directly from
+upstream, not redistributed in our packages. Bundling it would permit offline
+flashing but would add redistribution obligations and platform packaging work.
+Implementing the protocol in .NET would avoid a subprocess but put reset timing,
+ROM compatibility, erase boundaries, and verification on this project.
+[espflash](https://github.com/esp-rs/espflash) is a permissively licensed native
+alternative; its raw `write-bin` interface takes one image range per invocation,
+whereas esptool writes all four ranges with one connection. App-local firmware
+avoids matching independently versioned releases or trusting arbitrary offsets.
+
+### Hardware acceptance check
+
+Use a spare **Seeed XIAO ESP32C3** and a USB data cable. Repeat on Windows x64
+and Apple Silicon macOS using the packaged apps:
+
+1. With the board disconnected in the app, select its serial port and flash
+   without full erase. Check that the progress and verification are visible.
+   Refresh ports, reconnect, and confirm the board and firmware shown in the
+   connection bar. Repeat with a blank board or a disposable custom sketch
+   to check initial installation.
+2. Save Wi-Fi (including a password) and at least one GPIO binding, export a
+   Profile, and enter USB Monitoring or PC relay. While still connected, open
+   **Firmware** and write with **Erase all flash first** off. Confirm the
+   app closes the USB connection. Reconnect after flashing, read Network and
+   GPIO, and verify those settings and standalone OSC are unchanged.
+3. Use a missing or occupied port to check the failure details. Then enter BOOT
+   mode as described in the [user guide](user-guide.md#install-or-update-firmware),
+   refresh and select the download-mode port, and repeat without full erase.
+   Confirm the firmware boots and compare the saved settings again.
+4. On the spare board only, turn on **Erase all flash first**. Verify that the
+   confirmation changes, flash, reconnect, and confirm Wi-Fi and GPIO settings
+   are absent. Import the backup and save it to the board if desired.
+5. Cancel during tool download and confirm the original USB session remains
+   open if it was connected. Try closing the app while flashing and confirm
+   it remains open until esptool exits.
 
 ## Dependency and license note
 

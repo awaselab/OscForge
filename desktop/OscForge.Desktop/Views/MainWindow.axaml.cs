@@ -34,6 +34,11 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (viewModel.Firmware.IsRunning)
+        {
+            e.Cancel = true;
+            return;
+        }
         if (viewModel.Device.CanCloseNow)
         {
             viewModel.Dispose();

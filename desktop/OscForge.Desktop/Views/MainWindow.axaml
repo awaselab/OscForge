@@ -46,6 +46,9 @@
                             <TextBlock Text="Relay rules" />
                         </StackPanel>
                     </ListBoxItem>
+                    <ListBoxItem>
+                        <TextBlock Text="Firmware" />
+                    </ListBoxItem>
                 </ListBox>
             </DockPanel>
         </Border>
@@ -77,7 +80,7 @@
             </Border>
 
             <!-- Pages -->
-            <DockPanel Grid.Row="1">
+            <DockPanel Grid.Row="1" IsVisible="{Binding !IsFirmwarePage}">
                 <Border DockPanel.Dock="Top" Classes="banner info" Margin="24,16,24,0"
                         IsVisible="{Binding !Device.IsConnected}">
                     <TextBlock Text="Connect to an OscForge board over USB to read and edit its settings." />
@@ -89,6 +92,9 @@
                     <Panel IsVisible="{Binding IsRelayRulesPage}"><views:RelayRulesView DataContext="{Binding RelayRules}" /></Panel>
                 </Panel>
             </DockPanel>
+            <Panel Grid.Row="1" IsVisible="{Binding IsFirmwarePage}">
+                <views:FirmwareView DataContext="{Binding Firmware}" />
+            </Panel>
 
             <!-- Status bar -->
             <Border Grid.Row="2" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,1,0,0"

@@ -6,23 +6,21 @@ library into an Arduino sketch.
 
 ## Get started
 
-1. Install [uv](https://docs.astral.sh/uv/) and sync the development tools:
+With a Seeed XIAO ESP32C3, use the [OscForge Desktop Firmware page](docs/user-guide.md#install-or-update-firmware)
+to write the generic firmware, then configure Wi-Fi, OSC, and GPIO in the
+same app. No VS Code, Python, or PlatformIO installation is needed.
 
-   ```bash
-   uv sync --dev
-   ```
+To build or upload the firmware from source instead:
 
-2. Build and upload the generic firmware to a Seeed XIAO ESP32C3:
+```bash
+uv sync --dev
+uv run platformio run -t upload
+```
 
-   ```bash
-   uv run platformio run -t upload
-   ```
-
-3. Configure Wi-Fi, the OSC target, and GPIO over USB using
-   [OscForge Desktop or the serial client](docs/user-guide.md).
-   The device then sends OSC over the network without a PC relay. Optionally,
-   OscForge Desktop can relay the values from the PC and rename, scale, or
-   convert them first.
+Configure the board over USB with [OscForge Desktop or the serial client](docs/user-guide.md).
+The device then sends OSC over the network without a PC relay. Optionally,
+OscForge Desktop can relay the values from the PC and rename, scale, or
+convert them first.
 
 For sketch examples, see [Basic.ino](examples/Basic/Basic.ino) and the
 [TGAM1 UART example](examples/TGAM1/README.md), which combines custom sensor

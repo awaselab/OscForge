@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Oscforge.Desktop.ViewModels"
+             x:Class="Oscforge.Desktop.Views.FirmwareView"
+             x:DataType="vm:FirmwareViewModel">
+    <ScrollViewer>
+        <StackPanel Margin="24,20" Spacing="12">
+            <TextBlock Classes="pageTitle" Text="Firmware" />
+            <TextBlock Text="{Binding Target}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="Install or update the bundled OscForge firmware. Select the board's serial port above; Connect is not required. Internet access is needed to download the verified Espressif flashing tool." />
+            <TextBlock TextWrapping="Wrap"
+                       Text="A normal update preserves Wi-Fi and GPIO settings from a compatible OscForge installation. Export a Profile from GPIO before updating. A different partition layout or damaged filesystem may prevent settings from being recovered." />
+            <TextBlock TextWrapping="Wrap"
+                       Text="The app closes its USB session before flashing. Close other serial tools and keep the cable connected. After flashing, refresh the ports and reconnect in the app." />
+            <StackPanel IsEnabled="{Binding CanConfigure}" Spacing="6">
+                <CheckBox IsChecked="{Binding ManualBoot}">
+                    <TextBlock Text="Board is already in BOOT download mode" TextWrapping="Wrap" />
+                </CheckBox>
+                <CheckBox IsChecked="{Binding EraseAll}">
+                    <TextBlock Text="Erase all flash first (deletes Wi-Fi, GPIO, and all other stored data)" TextWrapping="Wrap" />
+                </CheckBox>
+                <CheckBox IsChecked="{Binding Confirmed}">
+                    <TextBlock Text="{Binding ConfirmationText}" TextWrapping="Wrap" />
+                </CheckBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="accent" Content="Write firmware" Command="{Binding FlashCommand}" IsEnabled="{Binding CanFlash}" />
+                <Button Content="Cancel preparation" Command="{Binding CancelPreparationCommand}" IsVisible="{Binding CanCancelPreparation}" />
+            </StackPanel>
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+            <SelectableTextBlock Text="{Binding ProgressLine}" IsVisible="{Binding IsRunning}" TextWrapping="Wrap" />
+            <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" />
+            <TextBlock Text="BOOT recovery" FontWeight="SemiBold" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="Disconnect USB, hold BOOT while plugging the board back in, then release BOOT. Refresh ports, select the download-mode port (it may change), check the BOOT option, and retry. Leave full erase off unless you intend to reset all settings." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

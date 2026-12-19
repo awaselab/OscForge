@@ -77,6 +77,26 @@ with time tags are not supported.
 
 ## Generic firmware (no code)
 
+### Desktop installation and updates
+
+Desktop releases bundle the generic `seeed_xiao_esp32c3` firmware. The Firmware
+page requires explicit confirmation of the board and firmware replacement;
+it can run without an active OscForge session. It checks all four bundled
+images against their SHA-256 manifest and downloads a pinned, SHA-256-verified
+standalone esptool for the host OS. After preparation, it closes any active USB
+session and writes the bootloader (`0x0000`), partition table (`0x8000`),
+OTA boot metadata (`0xE000`), and application (`0x10000`).
+
+Default writes do not erase NVS or the LittleFS partition
+(`0x290000`–`0x3EFFFF`); saved Wi-Fi and GPIO settings survive updates from
+compatible layouts when the filesystem is intact. Other layouts or corrupt
+filesystems are not supported for settings retention. The explicit full-erase
+option wipes all flash data before writing. Preparation is cancelable;
+active flashing is not. The app leaves the connection closed and prompts for
+manual reconnection after success, or BOOT-mode recovery after failure.
+
+### Runtime
+
 `src/main.cpp` is a generic firmware: flash it once, then configure Wi-Fi, the
 OSC target, and GPIO bindings over USB without writing any code. GPIO bindings
 are stored in LittleFS and turned into OSC nodes automatically:
