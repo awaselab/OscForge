@@ -300,16 +300,20 @@ Example `device` settings for OSCQuery discovery without a name filter:
 ```
 
 To select one discovered OSCQuery target, use its exact mDNS instance name
-(for example, `VRChat`):
+(for example, the diagnostic receiver's default `OscForge-Test`):
 
 ```json
 {
   "device": {
     "transport_mode": "oscquery",
-    "osc_query_service_name": "VRChat"
+    "osc_query_service_name": "OscForge-Test"
   }
 }
 ```
+
+VRChat advertises itself as `VRChat-Client-` followed by a suffix that changes
+each time VRChat starts, so a fixed name stops matching after VRChat restarts.
+For VRChat, leave the name empty.
 
 For a fixed UDP endpoint, keep using Direct UDP; it does not use mDNS:
 
@@ -333,8 +337,9 @@ For a fixed UDP endpoint, keep using Direct UDP; it does not use mDNS:
   the OscForge Desktop PC relay on the VRChat PC: its OSCQuery target search
   reads `HOST_INFO` locally (see [PC relay target](#pc-relay-target)).
 - **VRChat on Quest/Android:** OSCQuery discovery can be used over the local
-  network. Select the exact service instance name advertised on that network,
-  or leave `osc_query_service_name` empty to use the first compatible service.
+  network. Leave `osc_query_service_name` empty to use the first compatible
+  service: VRChat's `VRChat-Client-…` instance name changes each time it
+  starts, so an exact name only works until VRChat restarts.
 - **VRChat sending values to the ESP32:** Set the ESP32 `osc_local_port` to
   `9001`, then configure VRChat's startup argument as
   `--osc=9000:<ESP32-LAN-IP>:9001`. Windows OSCQuery's local-only HTTP

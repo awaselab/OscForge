@@ -127,8 +127,10 @@ receiver still gets no OSC. Restart it with the same name: sending resumes
 within about 5 seconds, and values from the gap are not resent. The receiver
 listens only on the LAN address, so it does not exercise the loopback-only
 `HOST_INFO` of VRChat on Windows. On the Windows VRChat PC, also check that
-VRChat (OSC enabled) is listed as on this PC with its UDP port, that values
-arrive, and what name it advertises after a VRChat restart. Check both
+VRChat (OSC enabled) is listed as on this PC with its UDP port, and that values
+arrive. After restarting VRChat, check that the relay waits (VRChat's
+`VRChat-Client-…` name changes on each start) and that stopping, searching, and
+selecting the new name restores sending. Check both
 published platforms (`win-x64`, `osx-arm64`), because discovery uses the
 system's UDP port 5353.
 

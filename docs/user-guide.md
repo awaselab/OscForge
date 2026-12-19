@@ -169,8 +169,9 @@ appears, check the cable and try another USB port.
    rules file described in step 7). Starting the relay checks the service again and does not start if it
    is gone. While relaying, if the service stops being found the counter shows
    **waiting** and the PC sends nothing until the same name returns; it never
-   switches to another service. If VRChat comes back under a different name,
-   stop the relay, search, and select it again.
+   switches to another service. VRChat advertises a new `VRChat-Client-…`
+   name each time it starts, so after restarting VRChat, stop the relay,
+   search, and select the new name.
    The ESP32 stops its own OSC output and the app sends each
    USB value unchanged; the monitor keeps updating and the counter shows sent
    and failed messages. **Stop PC relay** or **Disconnect** stops the PC first and
