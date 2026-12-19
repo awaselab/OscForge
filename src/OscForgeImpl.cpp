@@ -11,6 +11,7 @@
 #include <pb_encode.h>
 
 #include "COBS.h"
+#include "OscQueryDiscovery.h"
 #include "OscQuerySelect.h"
 
 namespace {
@@ -27,6 +28,12 @@ uint8_t gOutgoingFrame[kDecodedBufferSize];
 oscforge_OscForgePacket gIncomingPacket;
 constexpr size_t kMaxOscPacketSize = 1024U;
 constexpr size_t kMaxServiceNameBytes = 63U;
+constexpr uint32_t kDiscoveryTaskStack = 8192U;
+
+// Non-empty so a job launched with an empty name filter is still recorded.
+String discoveryKeyFor(const String& serviceName) {
+  return String("n:") + serviceName;
+}
 constexpr char kServiceNameKey[] = "osc_query_service_name=";
 
 bool isValidServiceName(const String& name) {
@@ -216,9 +223,10 @@ String jsonString(const String& json, const char* key) {
 
 }  // namespace
 
-OscForgeImpl::OscForgeImpl() = default;
+OscForgeImpl::OscForgeImpl() : discoveryMailbox_(new oscforge::OscQueryDiscoveryMailbox()) {}
 
 OscForgeImpl::~OscForgeImpl() {
+  discoveryMailbox_->cancel();
   if (oscQueryServer_) {
     oscQueryServer_->stop();
   }
@@ -907,9 +915,7 @@ void OscForgeImpl::updateNetwork() {
       wifiConnected_ = false;
       udpInitialized_ = false;
       mdnsInitialized_ = false;
-      discoveredTargetIp_ = IPAddress();
-      discoveredTargetPort_ = 0U;
-      lastDiscoveryMs_ = 0U;
+      cancelDiscovery();
     }
     if (wifiStarted_ && millis() - lastWifiAttemptMs_ >= kWifiRetryMs) {
       WiFi.disconnect();
@@ -925,10 +931,7 @@ void OscForgeImpl::updateNetwork() {
 
   handleOscQueryHttp();
 
-  if (config_.transportMode == OscForge::TransportMode::OscQuery &&
-      (lastDiscoveryMs_ == 0U || millis() - lastDiscoveryMs_ >= kDiscoveryRetryMs)) {
-    discoverOscQueryTarget();
-  }
+  updateDiscovery();
 
   int packetLength = udp_.parsePacket();
   while (packetLength > 0) {
@@ -988,9 +991,7 @@ void OscForgeImpl::stopNetwork() {
   wifiConnected_ = false;
   udpInitialized_ = false;
   mdnsInitialized_ = false;
-  discoveredTargetIp_ = IPAddress();
-  discoveredTargetPort_ = 0U;
-  lastDiscoveryMs_ = 0U;
+  cancelDiscovery();
 }
 
 bool OscForgeImpl::startOscServices() {
@@ -1023,12 +1024,18 @@ bool OscForgeImpl::startOscServices() {
   return true;
 }
 
-bool OscForgeImpl::discoverOscQueryTarget() {
-  lastDiscoveryMs_ = millis();
-  // Never reuse a previous result when a service disappears or the filter changes.
-  discoveredTargetIp_ = IPAddress();
-  discoveredTargetPort_ = 0U;
+namespace {
 
+struct DiscoveryJob {
+  std::shared_ptr<oscforge::OscQueryDiscoveryMailbox> mailbox;
+  uint32_t generation = 0U;
+  String serviceName;
+  IPAddress localIp;
+};
+
+oscforge::OscQueryDiscoveryResult runOscQueryDiscovery(const String& serviceName,
+                                                       const IPAddress& localIp) {
+  oscforge::OscQueryDiscoveryResult found;
   // ESPmDNS's Arduino wrapper does not expose instance names; use ESP-IDF mDNS directly.
   mdns_result_t* results = nullptr;
   const esp_err_t queryResult = mdns_query_ptr("_oscjson", "_tcp", 3000U, 20U, &results);
@@ -1036,9 +1043,8 @@ bool OscForgeImpl::discoverOscQueryTarget() {
     if (results != nullptr) {
       mdns_query_results_free(results);
     }
-    return false;
+    return found;
   }
-
   std::vector<const mdns_result_t*> services;
   for (const mdns_result_t* result = results; result != nullptr; result = result->next) {
     services.push_back(result);
@@ -1047,7 +1053,7 @@ bool OscForgeImpl::discoverOscQueryTarget() {
   IPAddress selectedIp;
   uint16_t selectedPort = 0U;
   const int selected = oscforge::selectOscQueryService(
-      config_.oscQueryServiceName.c_str(), services.size(),
+      serviceName.c_str(), services.size(),
       [&services](size_t index) { return services[index]->instance_name; },
       [&](size_t index) {
         const mdns_result_t* service = services[index];
@@ -1058,7 +1064,7 @@ bool OscForgeImpl::discoverOscQueryTarget() {
             break;
           }
         }
-        if (serviceIp == IPAddress() || serviceIp == WiFi.localIP() || service->port == 0U) {
+        if (serviceIp == IPAddress() || serviceIp == localIp || service->port == 0U) {
           return false;
         }
 
@@ -1097,13 +1103,73 @@ bool OscForgeImpl::discoverOscQueryTarget() {
       });
   mdns_query_results_free(results);
 
-  if (selected < 0) {
-    return false;
+  if (selected >= 0) {
+    found.found = true;
+    found.ip = static_cast<uint32_t>(selectedIp);
+    found.port = selectedPort;
   }
-  discoveredTargetIp_ = selectedIp;
-  discoveredTargetPort_ = selectedPort;
-  return true;
+  return found;
 }
+
+void discoveryTaskEntry(void* arg) {
+  std::unique_ptr<DiscoveryJob> job(static_cast<DiscoveryJob*>(arg));
+  const oscforge::OscQueryDiscoveryResult result =
+      runOscQueryDiscovery(job->serviceName, job->localIp);
+  job->mailbox->finish(job->generation, result);
+  job.reset();
+  vTaskDelete(nullptr);
+}
+
+}  // namespace
+
+void OscForgeImpl::cancelDiscovery() {
+  discoveryMailbox_->cancel();
+  discoveryKey_ = String();
+  discoveredTargetIp_ = IPAddress();
+  discoveredTargetPort_ = 0U;
+  lastDiscoveryMs_ = 0U;
+}
+
+void OscForgeImpl::updateDiscovery() {
+  const bool wanted = config_.transportMode == OscForge::TransportMode::OscQuery;
+  // A changed name filter or mode invalidates the running job and the current target.
+  if ((!wanted && !discoveryKey_.isEmpty()) ||
+      (wanted && !discoveryKey_.isEmpty() && discoveryKey_ != discoveryKeyFor(config_.oscQueryServiceName))) {
+    cancelDiscovery();
+  }
+  if (!wanted) {
+    return;
+  }
+
+  oscforge::OscQueryDiscoveryResult result;
+  if (discoveryMailbox_->take(&result)) {
+    discoveredTargetIp_ = result.found ? IPAddress(result.ip) : IPAddress();
+    discoveredTargetPort_ = result.found ? result.port : 0U;
+  }
+
+  if (lastDiscoveryMs_ != 0U && millis() - lastDiscoveryMs_ < kDiscoveryRetryMs) {
+    return;
+  }
+  const uint32_t generation = discoveryMailbox_->tryStart();
+  if (generation == 0U) {
+    return;
+  }
+
+  std::unique_ptr<DiscoveryJob> job(new DiscoveryJob());
+  job->mailbox = discoveryMailbox_;
+  job->generation = generation;
+  job->serviceName = config_.oscQueryServiceName;
+  job->localIp = WiFi.localIP();
+  lastDiscoveryMs_ = millis();
+  discoveryKey_ = discoveryKeyFor(config_.oscQueryServiceName);
+  if (xTaskCreate(discoveryTaskEntry, "oscq_discover", kDiscoveryTaskStack, job.get(), 1,
+                  nullptr) == pdPASS) {
+    job.release();
+  } else {
+    discoveryMailbox_->finish(generation, oscforge::OscQueryDiscoveryResult());
+  }
+}
+
 
 bool OscForgeImpl::emitOscPacket(const uint8_t* packet, size_t packetLength) {
   if (!udpInitialized_ || WiFi.status() != WL_CONNECTED || packet == nullptr ||

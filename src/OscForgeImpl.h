@@ -10,6 +10,7 @@
 #include "OscForge.h"
 #include "OscForgeRotaryEncoder.h"
 #include "OscForgeVector3.h"
+#include "OscQueryDiscovery.h"
 #include "proto/osc_forge.pb.h"
 
 class WiFiServer;
@@ -107,7 +108,8 @@ class OscForgeImpl {
  void startWifi();
  void stopNetwork();
  bool startOscServices();
- bool discoverOscQueryTarget();
+ void updateDiscovery();
+ void cancelDiscovery();
  bool emitOscPacket(const uint8_t* packet, size_t packetLength);
  bool sendOscMessage(const char* oscPath, const char* typeTag, const uint8_t* payload,
                      size_t payloadLength);
@@ -135,6 +137,8 @@ class OscForgeImpl {
  OscForge::OscBoolCallback boolReceiveCallback_ = nullptr;
  OscForge::OscVector3Callback vector3ReceiveCallback_ = nullptr;
  OperationMode mode_ = OperationMode::Standalone;
+ std::shared_ptr<oscforge::OscQueryDiscoveryMailbox> discoveryMailbox_;
+ String discoveryKey_;
  IPAddress discoveredTargetIp_;
  uint16_t discoveredTargetPort_ = 0U;
  uint32_t lastPingMs_ = 0U;

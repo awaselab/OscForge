@@ -222,6 +222,12 @@ GND, then to the board's 3V3 (never 5V). The ADC may saturate below 3.3 V.
 - `oscquery`: discovers `_oscjson._tcp` services using mDNS, reads each
   candidate's OSCQuery `HOST_INFO`, then sends OSC directly over UDP. The ESP32
   does not need a PC relay.
+  - Discovery runs in a background task and never blocks `update()`, so USB
+    keepalive, serial handling, and GPIO sampling continue during mDNS and HTTP
+    waits. It is retried every 30 seconds; the previous target is kept until a
+    new result arrives (an empty result clears it). Wi-Fi disconnect, stopping
+    the network, or changing the mode or name filter cancels the in-flight
+    search and discards its result.
   - Omit `osc_query_service_name` or set it to `""` to keep the default behavior:
     use the first compatible discovered service.
   - Set `osc_query_service_name` to an exact mDNS service instance name to
