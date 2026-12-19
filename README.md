@@ -24,7 +24,9 @@ library into an Arduino sketch.
    OscForge Desktop can relay the values from the PC and rename, scale, or
    convert them first.
 
-For a sketch example, see [Basic.ino](examples/Basic/Basic.ino).
+For sketch examples, see [Basic.ino](examples/Basic/Basic.ino) and the
+[TGAM1 UART example](examples/TGAM1/README.md), which combines custom sensor
+nodes with GUI-configured GPIO bindings.
 
 ## Documentation
 

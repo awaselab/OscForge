@@ -69,6 +69,18 @@ Inspect the raw OSC message in the Unity-side debugger. This diagnostic path
 is not a VRChat avatar parameter, so it tests packet delivery/decoding rather
 than avatar movement.
 
+## TGAM1 example
+
+Build or upload the [TGAM1 sketch](../examples/TGAM1/README.md) with:
+
+```bash
+uv run platformio run -e seeed_xiao_esp32c3_tgam1
+uv run platformio run -e seeed_xiao_esp32c3_tgam1 -t upload --upload-port /dev/cu.usbmodemXXXX
+```
+
+The generic firmware remains the default environment. The host-side C++ test
+loop above also exercises the example's ThinkGear packet parser.
+
 ## PC relay hardware check
 
 Flash the Vector3 smoke-test firmware above for a steady value stream (or the
