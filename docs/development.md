@@ -148,6 +148,9 @@ packaging workflow. It builds and checks the XIAO ESP32C3 firmware, runs the USB
 tests, and uploads the firmware ZIP and the Windows x64 and Apple Silicon Native
 AOT ZIPs as workflow artifacts without creating a release. Debug symbols are uploaded
 as separate `OscForge-Symbols-*` artifacts and are not included in the release ZIPs.
+The firmware job caches uv downloads, PlatformIO platforms/toolchains, and project
+libraries, keyed by the Python and PlatformIO manifests. It does not cache compiled
+firmware, so source changes are always built normally.
 
 To prepare a release, tag a commit that contains the workflow and push the tag:
 
