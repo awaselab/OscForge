@@ -111,6 +111,27 @@ unplug USB, force-quit the app, and reconnect (direct OSC returns after about
 3 seconds, and reconnecting does not restart the relay). Then repeat with
 VRChat as the target.
 
+To check the OSCQuery relay target, run two receivers with different names and
+ports, select one on **Monitor** with **OSCQuery discovery**, and start the
+relay:
+
+```bash
+uv run python tools/oscquery_test_receiver.py --ip 192.168.10.6 --name OscForge-Test
+uv run python tools/oscquery_test_receiver.py --ip 192.168.10.6 --name OscForge-Other --http-port 18081 --osc-port 19001
+```
+
+Only the selected receiver should print OSC packets; the other only logs
+`HOST_INFO` requests. Stop the selected receiver: within about 40 seconds the
+relay status shows it is waiting and the not-sent count rises, and the other
+receiver still gets no OSC. Restart it with the same name: sending resumes
+within about 5 seconds, and values from the gap are not resent. The receiver
+listens only on the LAN address, so it does not exercise the loopback-only
+`HOST_INFO` of VRChat on Windows. On the Windows VRChat PC, also check that
+VRChat (OSC enabled) is listed as on this PC with its UDP port, that values
+arrive, and what name it advertises after a VRChat restart. Check both
+published platforms (`win-x64`, `osx-arm64`), because discovery uses the
+system's UDP port 5353.
+
 ## OSCQuery test receiver
 
 On a computer on the same LAN as the ESP32, use its LAN IPv4 address:
@@ -138,8 +159,9 @@ password is treated as empty. Use `--no-persist` for a temporary test setting.
 generators and compiled bindings, so it stays Native AOT compatible:
 
 - `Services/DeviceContext.cs` owns the USB session, board capabilities,
-  operation mode, busy flag, status line, and the active PC relay sender.
-  Pages run device operations through `DeviceContext.RunAsync`.
+  operation mode, busy flag, status line, and the active PC relay sender with
+  its OSCQuery target tracker. Pages run device operations through
+  `DeviceContext.RunAsync`.
 - `ViewModels/` has one view model per page (`Network`, `Gpio`, `Monitor`,
   `RelayRules`, `Firmware`) plus `MainWindowViewModel` for the port selector, navigation,
   and the 100 ms monitor poll.
@@ -261,5 +283,7 @@ This repository keeps embedded runtime dependencies minimal:
 - [Nanopb](https://github.com/nanopb/nanopb) for embedded Protobuf support
 - [PlatformIO](https://platformio.org/) for firmware builds
 - Python-side helper tools are only used through the uv development environment
+- [MeaMod.DNS](https://github.com/meamod/MeaMod.DNS) (MIT) for mDNS discovery in
+  the desktop PC relay; `HOST_INFO` is read with the .NET HTTP and JSON APIs
 
 Before distribution, verify the license terms of every bundled or transitive dependency again, especially if new transport or HTTP-related libraries are introduced.

@@ -16,6 +16,7 @@ public sealed partial class DeviceContext : ObservableObject
 
     private bool closing;
     private bool readyToClose;
+    private OscQueryRelayTarget? relayTarget;
 
     public DeviceContext()
     {
@@ -127,8 +128,17 @@ public sealed partial class DeviceContext : ObservableObject
 
     public void StopRelay()
     {
+        relayTarget?.Dispose();
+        relayTarget = null;
         Relay?.Dispose();
         Relay = null;
+    }
+
+    /// <summary>Publishes a relay confirmed by the device and, for OSCQuery, the tracker that keeps its target.</summary>
+    public void BeginRelay(OscUdpRelay relay, OscQueryRelayTarget? target)
+    {
+        relayTarget = target;
+        Relay = relay;
     }
 
     /// <summary>Called after the window cancelled a close because the device is still connected or busy.</summary>

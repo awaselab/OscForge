@@ -34,6 +34,11 @@
         "resolved": "3.36.2",
         "contentHash": "Ci1q1iJg74qAE5riTA2FbMS0wPbpruPQI/JQ9DrAsRo2VsSxgt1e/pmxGxgrci+pXJEgrSYg2vPl8rrStZkclQ=="
       },
+      "MeaMod.DNS": {
+        "type": "Transitive",
+        "resolved": "1.0.71",
+        "contentHash": "+vKSDlF8e7tUZtuNSGHvOEReOh4dcVJHyu3F9qKRI34YAFzz7RVlcaIgMChLoiuMxnnEaZqSCgoJYmKctw5WNA=="
+      },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
         "resolved": "17.14.1",
@@ -213,6 +218,7 @@
         "type": "Project",
         "dependencies": {
           "Google.Protobuf": "[3.36.2, )",
+          "MeaMod.DNS": "[1.0.71, )",
           "System.IO.Ports": "[11.0.0, )"
         }
       }

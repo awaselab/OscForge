@@ -49,6 +49,37 @@ see [development](development.md).
   argument order. Vector3 values become `,fff`. Incoming OSC (for example
   digital outputs) is still received by the ESP32 on `localPort`.
 
+### PC relay target
+
+The desktop relay sends to either a manually entered host and port (default
+`127.0.0.1:9000`) or an OSCQuery service selected from a search:
+
+- A search browses `_oscjson._tcp` over mDNS (IPv4) for about 3 seconds, then
+  reads each instance's `HOST_INFO` over HTTP with the firmware's rules: a
+  missing or empty `OSC_TRANSPORT` or `UDP` (any case) is accepted; an
+  `OSC_PORT` that is not an integer from 1 to 65535 uses the mDNS port; a
+  missing or empty `OSC_IP` uses the address that answered; an invalid
+  `OSC_IP` or a non-IPv4 target rejects the service. A service on the
+  same PC is asked over `127.0.0.1` first, because VRChat on Windows answers
+  only local applications. Services without usable `HOST_INFO` are listed by
+  name as unresolved. OscForge devices, including the one being relayed, also
+  advertise this service; do not select them as a relay target.
+- Nothing is selected automatically. The PC stores only the last service name
+  used for a relay; after a search, it is preselected only if exactly one
+  service has that exact (case-sensitive) name. Addresses are never stored.
+- Starting the relay searches again and switches the ESP32 to PC relay only if
+  exactly one service still has the selected name; otherwise the ESP32 mode is
+  unchanged.
+- While relaying, the name is searched for every 30 seconds. A changed UDP
+  endpoint for the same name is used from then on. If the name is missing or
+  not unique in two consecutive searches, the PC stops sending, keeps the ESP32
+  in PC relay, and searches every 5 seconds until the same name returns. Values
+  received meanwhile are counted as not sent and are never resent. The relay
+  never switches to another service or to the manual target, and does not
+  return the ESP32 to Standalone, which would fall back to the ESP32's own
+  target. Until a search notices a change, values still go to the last
+  endpoint.
+
 ### PC relay rules
 
 Relay rules are stored only on the PC as JSON (`format_version` 1) and are
@@ -298,7 +329,9 @@ For a fixed UDP endpoint, keep using Direct UDP; it does not use mDNS:
   `9000` (unless changed in VRChat's launch arguments). VRChat's Windows
   OSCQuery HTTP service is only reachable by applications on that same PC, so
   an ESP32 cannot use OSCQuery discovery to read its `HOST_INFO`. Allow the
-  incoming UDP port through the Windows firewall if needed.
+  incoming UDP port through the Windows firewall if needed. Alternatively, run
+  the OscForge Desktop PC relay on the VRChat PC: its OSCQuery target search
+  reads `HOST_INFO` locally (see [PC relay target](#pc-relay-target)).
 - **VRChat on Quest/Android:** OSCQuery discovery can be used over the local
   network. Select the exact service instance name advertised on that network,
   or leave `osc_query_service_name` empty to use the first compatible service.

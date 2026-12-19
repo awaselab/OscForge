@@ -1,8 +1,15 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Oscforge.Usb;
 
 namespace Oscforge.Desktop.ViewModels;
 
 public sealed record MonitorRow(string Address, string Value, string Time);
+
+public sealed record OscQueryServiceRow(OscQueryService Service)
+{
+    public string Name => Service.Name;
+    public string Detail => $"UDP {Service.Target} · {(Service.IsLocal ? "this PC" : "network")}";
+}
 
 public sealed record PinChoice(PinInfo Pin)
 {

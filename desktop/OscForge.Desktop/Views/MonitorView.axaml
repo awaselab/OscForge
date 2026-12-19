@@ -33,14 +33,41 @@
                         <TextBlock Classes="caption" TextWrapping="Wrap"
                                    Text="The ESP32 stops sending OSC and this app sends the USB values, applying saved relay rules. If USB or the app stops, the ESP32 resumes direct OSC after about 3 seconds." />
                     </StackPanel>
-                    <Grid ColumnDefinitions="*,90,Auto" ColumnSpacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <ComboBox SelectedIndex="{Binding RelayTargetKind}" IsEnabled="{Binding CanEditRelayTarget}"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="PC relay target type">
+                            <ComboBoxItem Content="Manual host and port" />
+                            <ComboBoxItem Content="OSCQuery discovery" />
+                        </ComboBox>
+                        <Button Grid.Column="1" Content="{Binding RelayButtonText}" Command="{Binding ToggleRelayCommand}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,90" ColumnSpacing="8" IsVisible="{Binding !IsOscQueryTarget}">
                         <TextBox Text="{Binding RelayHost}" IsEnabled="{Binding CanEditRelayTarget}"
                                  PlaceholderText="Host" AutomationProperties.Name="PC relay host" />
                         <TextBox Grid.Column="1" Text="{Binding RelayPort}" IsEnabled="{Binding CanEditRelayTarget}"
                                  PlaceholderText="Port" AutomationProperties.Name="PC relay port" />
-                        <Button Grid.Column="2" Content="{Binding RelayButtonText}" Command="{Binding ToggleRelayCommand}" />
                     </Grid>
-                    <TextBlock Classes="caption mono" Text="{Binding RelayStatus}" IsVisible="{Binding IsRelaying}" />
+                    <StackPanel Spacing="6" IsVisible="{Binding IsOscQueryTarget}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <ComboBox ItemsSource="{Binding OscQueryServices}" SelectedItem="{Binding SelectedOscQueryService}"
+                                      IsEnabled="{Binding CanEditRelayTarget}" HorizontalAlignment="Stretch"
+                                      PlaceholderText="Select a service" AutomationProperties.Name="OSCQuery service">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:OscQueryServiceRow">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" />
+                                            <TextBlock Classes="caption mono" Text="{Binding Detail}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="1" Content="Search" Command="{Binding SearchOscQueryCommand}"
+                                    IsEnabled="{Binding CanEditRelayTarget}" />
+                        </Grid>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding OscQueryStatus}" />
+                    </StackPanel>
+                    <TextBlock Classes="caption mono" Text="{Binding RelayStatus}" IsVisible="{Binding IsRelaying}"
+                               TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </Grid>

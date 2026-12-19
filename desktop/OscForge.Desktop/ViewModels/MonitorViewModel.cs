@@ -11,11 +11,13 @@ namespace Oscforge.Desktop.ViewModels;
 public sealed partial class MonitorViewModel : ObservableObject
 {
     private const int MaximumAddresses = 200;
+    private const int OscQueryTargetKind = 1;
 
     private readonly DeviceContext device;
     private readonly GpioViewModel gpio;
     private readonly RelayRulesViewModel relayRules;
     private readonly Dictionary<string, MonitorRow> latest = new(StringComparer.Ordinal);
+    private string? rememberedServiceName;
 
     public MonitorViewModel(DeviceContext device, GpioViewModel gpio, RelayRulesViewModel relayRules)
     {
@@ -26,6 +28,10 @@ public sealed partial class MonitorViewModel : ObservableObject
         RelayHost = "127.0.0.1";
         RelayPort = "9000";
         RelayStatus = "";
+        OscQueryServices = [];
+        rememberedServiceName = RelayTargetSettings.LoadServiceName();
+        OscQueryStatus = "Search for OSCQuery services on this PC and the local network." +
+            (rememberedServiceName is null ? "" : $" Last used: \"{rememberedServiceName}\".");
         device.PropertyChanged += OnDevicePropertyChanged;
         device.Released += (_, _) => Reset();
     }
@@ -35,6 +41,17 @@ public sealed partial class MonitorViewModel : ObservableObject
     [ObservableProperty] public partial string? RelayHost { get; set; }
     [ObservableProperty] public partial string? RelayPort { get; set; }
     [ObservableProperty] public partial string RelayStatus { get; private set; }
+
+    /// <summary>0 = manual host and port (default), 1 = OSCQuery discovery.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOscQueryTarget))]
+    public partial int RelayTargetKind { get; set; }
+
+    [ObservableProperty] public partial IReadOnlyList<OscQueryServiceRow> OscQueryServices { get; private set; }
+    [ObservableProperty] public partial OscQueryServiceRow? SelectedOscQueryService { get; set; }
+    [ObservableProperty] public partial string OscQueryStatus { get; private set; }
+
+    public bool IsOscQueryTarget => RelayTargetKind == OscQueryTargetKind;
 
     public bool IsMonitoring => device.Mode != OperationMode.ModeStandalone;
     public bool IsRelaying => device.Mode == OperationMode.ModePcRelay;
@@ -60,6 +77,40 @@ public sealed partial class MonitorViewModel : ObservableObject
     }
 
     partial void OnValuesChanged(IReadOnlyList<MonitorRow> value) => OnPropertyChanged(nameof(HasValues));
+
+    partial void OnRelayTargetKindChanged(int value)
+    {
+        if (value == OscQueryTargetKind && OscQueryServices.Count == 0 && SearchOscQueryCommand.CanExecute(null))
+            SearchOscQueryCommand.Execute(null);
+    }
+
+    [RelayCommand]
+    private async Task SearchOscQuery()
+    {
+        var name = SelectedOscQueryService?.Name ?? rememberedServiceName;
+        OscQueryStatus = "Searching for OSCQuery services (about 3 seconds)...";
+        try { ShowOscQueryServices(await OscQueryDiscovery.SearchAsync(), name); }
+        catch (Exception ex) when (InputRules.IsOperationError(ex))
+        {
+            OscQueryStatus = $"OSCQuery search failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>Lists the search result and reselects <paramref name="name"/> only if exactly one service has it.</summary>
+    private void ShowOscQueryServices(OscQuerySearchResult result, string? name)
+    {
+        OscQueryServices = result.Services.Select(service => new OscQueryServiceRow(service)).ToArray();
+        var match = name is null ? null : OscQueryDiscovery.FindByName(result.Services, name);
+        SelectedOscQueryService = OscQueryServices.FirstOrDefault(row => row.Service == match);
+        var status = result.Services.Count == 0
+            ? "No OSCQuery service with a UDP target was found. Start the target app (for example VRChat with OSC enabled), then search again."
+            : $"Found {result.Services.Count} service(s). Select one, then start the PC relay.";
+        if (name is not null && match is null && result.Services.Count != 0)
+            status += $" \"{name}\" was not found or is not unique.";
+        if (result.Unresolved.Count != 0)
+            status += $" No usable HOST_INFO from: {string.Join(", ", result.Unresolved)}.";
+        OscQueryStatus = status;
+    }
 
     [RelayCommand]
     private Task ToggleMonitor() => device.RunAsync(async () =>
@@ -87,8 +138,26 @@ public sealed partial class MonitorViewModel : ObservableObject
             device.Status = "PC relay stopped. The ESP32 resumed direct OSC (Standalone mode).";
             return;
         }
-        var port = InputRules.PortNumber(RelayPort, "Relay port");
-        var relaySender = await OscUdpRelay.CreateAsync(RelayHost?.Trim() ?? "", port);
+        OscUdpRelay relaySender;
+        string? serviceName = null;
+        if (IsOscQueryTarget)
+        {
+            serviceName = SelectedOscQueryService?.Name ??
+                throw new InvalidDataException("Search for OSCQuery services and select one before starting the PC relay.");
+            // Resolve the name again right before switching modes; the listed endpoint may be stale.
+            device.Status = $"Checking OSCQuery service \"{serviceName}\"...";
+            var result = await OscQueryDiscovery.SearchAsync();
+            ShowOscQueryServices(result, serviceName);
+            var service = OscQueryDiscovery.FindByName(result.Services, serviceName) ?? throw new IOException(
+                $"OSCQuery service \"{serviceName}\" was not found, is not unique, or has no UDP target. " +
+                "PC relay was not started and the ESP32 mode is unchanged.");
+            relaySender = OscUdpRelay.Create(service.Target, serviceName);
+        }
+        else
+        {
+            var port = InputRules.PortNumber(RelayPort, "Relay port");
+            relaySender = await OscUdpRelay.CreateAsync(RelayHost?.Trim() ?? "", port);
+        }
         var rules = relayRules.SavedRules;
         relaySender.Rules = rules;
         SyncResponse response;
@@ -106,10 +175,26 @@ public sealed partial class MonitorViewModel : ObservableObject
                 "The monitor is running and the ESP32 keeps its own OSC output. Update the firmware to use PC relay.";
             return;
         }
-        device.Relay = relaySender;
-        device.Status = $"PC relay running to {relaySender.Target} with {rules.Count} saved rule(s). " +
-            "ESP32 direct OSC is stopped." + (relayRules.IsDirty ? " Unsaved rule edits are not applied." : "");
+        device.BeginRelay(relaySender, serviceName is null
+            ? null
+            : new OscQueryRelayTarget(relaySender, serviceName, OscQueryDiscovery.SearchAsync));
+        var note = "";
+        if (serviceName is not null)
+        {
+            rememberedServiceName = serviceName;
+            try { RelayTargetSettings.SaveServiceName(serviceName); }
+            catch (Exception ex) when (InputRules.IsOperationError(ex))
+            {
+                note = $" The service name was not remembered: {ex.Message}";
+            }
+        }
+        device.Status = $"PC relay running to {DescribeTarget(relaySender)} with {rules.Count} saved rule(s). " +
+            "ESP32 direct OSC is stopped." + (relayRules.IsDirty ? " Unsaved rule edits are not applied." : "") + note;
     });
+
+    private static string DescribeTarget(OscUdpRelay relay) => relay.ServiceName is { } name
+        ? relay.Target is { } target ? $"\"{name}\" ({target})" : $"\"{name}\""
+        : $"{relay.Target}";
 
     [RelayCommand]
     private void ClearValues() => Reset();
@@ -146,9 +231,13 @@ public sealed partial class MonitorViewModel : ObservableObject
             gpio.ShowLiveValues(latest);
         }
         if (device.Relay is { } active)
-            RelayStatus = $"→ {active.Target} · sent {active.Sent}" +
+            RelayStatus = (active.Target is null
+                    ? $"→ waiting for \"{active.ServiceName}\" (not found; nothing is sent)"
+                    : $"→ {DescribeTarget(active)}") +
+                $" · sent {active.Sent}" +
                 (active.Dropped == 0 ? "" : $" · dropped {active.Dropped}") +
-                (active.Failed == 0 ? "" : $" · failed {active.Failed}");
+                (active.Failed == 0 ? "" : $" · failed {active.Failed}") +
+                (active.Unsent == 0 ? "" : $" · not sent while waiting {active.Unsent}");
         var invalid = link.InvalidFrames;
         device.FrameWarning = invalid == 0 ? null : $"Discarded malformed USB frames: {invalid}";
     }

@@ -61,21 +61,34 @@ public static class OscMessage
 public sealed class OscUdpRelay : IDisposable
 {
     private readonly Socket socket;
+    private readonly AddressFamily family;
+    private IPEndPoint? target;
     private long sent;
     private long failed;
     private long dropped;
+    private long unsent;
     private RelayRuleSet rules = RelayRuleSet.Empty;
 
-    private OscUdpRelay(IPEndPoint target)
+    private OscUdpRelay(IPEndPoint target, string? serviceName)
     {
-        Target = target;
-        socket = new Socket(target.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+        this.target = target;
+        family = target.AddressFamily;
+        ServiceName = serviceName;
+        socket = new Socket(family, SocketType.Dgram, ProtocolType.Udp);
     }
 
-    public IPEndPoint Target { get; }
+    /// <summary>Current UDP target, or null while an OSCQuery service is unavailable and nothing is sent.</summary>
+    public IPEndPoint? Target => Volatile.Read(ref target);
+
+    /// <summary>OSCQuery service instance name, or null for a manually entered target.</summary>
+    public string? ServiceName { get; }
+
     public long Sent => Interlocked.Read(ref sent);
     public long Failed => Interlocked.Read(ref failed);
     public long Dropped => Interlocked.Read(ref dropped);
+
+    /// <summary>Values not sent because there was no target; they are never resent.</summary>
+    public long Unsent => Interlocked.Read(ref unsent);
 
     /// <summary>Rules applied to each value; replace to update a running relay.</summary>
     public RelayRuleSet Rules
@@ -98,7 +111,18 @@ public sealed class OscUdpRelay : IDisposable
             address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ??
                 addresses.FirstOrDefault() ?? throw new IOException($"Could not resolve relay host {host}.");
         }
-        return new OscUdpRelay(new IPEndPoint(address, port));
+        return new OscUdpRelay(new IPEndPoint(address, port), null);
+    }
+
+    /// <summary>Creates a relay for an endpoint resolved from the named OSCQuery service.</summary>
+    public static OscUdpRelay Create(IPEndPoint target, string serviceName) => new(target, serviceName);
+
+    /// <summary>Points the relay at a new endpoint of the same address family, or pauses sending with null.</summary>
+    public void Retarget(IPEndPoint? endpoint)
+    {
+        if (endpoint is not null && endpoint.AddressFamily != family)
+            throw new ArgumentException("The relay target cannot change address family.", nameof(endpoint));
+        Volatile.Write(ref target, endpoint);
     }
 
     public void Send(OscBundle bundle)
@@ -108,9 +132,14 @@ public sealed class OscUdpRelay : IDisposable
             Interlocked.Increment(ref dropped);
             return;
         }
+        if (Target is not { } endpoint)
+        {
+            Interlocked.Increment(ref unsent);
+            return;
+        }
         try
         {
-            socket.SendTo(OscMessage.Encode(output), Target);
+            socket.SendTo(OscMessage.Encode(output), endpoint);
             Interlocked.Increment(ref sent);
         }
         catch (Exception ex) when (ex is SocketException or InvalidDataException or ObjectDisposedException)
