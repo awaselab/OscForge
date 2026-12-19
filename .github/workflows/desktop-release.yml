@@ -22,8 +22,6 @@ jobs:
             runner: windows-2025
           - rid: osx-arm64
             runner: macos-26
-          - rid: osx-x64
-            runner: macos-26-intel
     env:
       RID: ${{ matrix.rid }}
       RestoreSources: https://api.nuget.org/v3/index.json
