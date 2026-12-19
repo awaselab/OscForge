@@ -177,6 +177,8 @@ message BoardInfoResponse {
   uint32 firmware_ver = 2;
   uint32 max_bindings = 3;
   repeated PinInfo pins = 4;
+  // USB protocol compatibility version; absent or zero means unknown.
+  uint32 protocol_version = 5;
 }
 
 message OscForgePacket {

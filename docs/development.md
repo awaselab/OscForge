@@ -15,6 +15,14 @@ uv run python extra_scripts/generate_proto.py
 uv run platformio run
 ```
 
+The USB protocol compatibility version is reported in `BoardInfoResponse`.
+Keep `kUsbProtocolVersion` in `src/OscForgeImpl.h` and `ProtocolCompatibility.Version`
+in `desktop/OscForge.Usb/ProtocolCompatibility.cs` in sync. Increment both for
+an incompatible USB protocol change; preserve Protobuf field numbers and use
+additive compatible changes where possible. A missing version means unknown,
+not necessarily incompatible. The version is independent of firmware and GPIO
+configuration schema versions; it does not advertise individual features.
+
 ## Tests
 
 Host-side C++ tests are standalone programs. Run them with a C++11 compiler:

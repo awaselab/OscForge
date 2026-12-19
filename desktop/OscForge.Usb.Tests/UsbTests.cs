@@ -7,6 +7,41 @@ namespace Oscforge.Usb.Tests;
 public sealed class UsbTests
 {
     [Fact]
+    public void ProtocolCompatibilityWarnsWithoutAssumingLegacyFirmwareVersion()
+    {
+        var board = new BoardInfoResponse { Board = XiaoFirmware.BoardName };
+        Assert.Contains("does not report", ProtocolCompatibility.Warning(board));
+        Assert.True(ProtocolCompatibility.CanInstallBundledFirmware(board));
+
+        board.ProtocolVersion = ProtocolCompatibility.Version;
+        Assert.Null(ProtocolCompatibility.Warning(board));
+        Assert.False(ProtocolCompatibility.CanInstallBundledFirmware(board));
+
+        board.ProtocolVersion = ProtocolCompatibility.Version + 1;
+        Assert.Contains("Update OscForge Desktop", ProtocolCompatibility.Warning(board));
+        Assert.False(ProtocolCompatibility.CanInstallBundledFirmware(board));
+
+        board.ProtocolVersion = 0;
+        board.Board = "Other board";
+        Assert.Contains("custom sketch", ProtocolCompatibility.Warning(board));
+        Assert.False(ProtocolCompatibility.CanInstallBundledFirmware(board));
+    }
+
+    [Fact]
+    public void BoardProtocolVersionRoundTripsAndIsOptional()
+    {
+        var oldBoard = BoardInfoResponse.Parser.ParseFrom(Array.Empty<byte>());
+        Assert.Equal(0U, oldBoard.ProtocolVersion);
+        var wireBoard = BoardInfoResponse.Parser.ParseFrom(new byte[] { 0x28, 0x01 });
+        Assert.Equal(1U, wireBoard.ProtocolVersion);
+        var board = new OscForgePacket
+        {
+            BoardInfoResp = new() { Board = XiaoFirmware.BoardName, ProtocolVersion = ProtocolCompatibility.Version }
+        };
+        Assert.Equal(board, Feed(new UsbFrame(), UsbFrame.Encode(board)));
+    }
+
+    [Fact]
     public void FramesMatchTheFirmwareWireFormat()
     {
         var ping = new OscForgePacket { Sequence = 1, Ping = new() { Timestamp = 42 } };

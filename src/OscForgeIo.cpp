@@ -499,6 +499,7 @@ bool OscForgeImpl::handleBoardInfoRequest() {
   copyText(response.board, oscforge::kBoardName);
   response.firmware_ver = firmwareVersion_;
   response.max_bindings = kMaxBindings;
+  response.protocol_version = kUsbProtocolVersion;
 
   for (const oscforge::BoardPin& pin : oscforge::kBoardPins) {
     if ((!pin.canInput && !pin.canOutput) || response.pins_count >= kMaxBoardPins) {

@@ -80,7 +80,20 @@ the generic OscForge firmware bundled with the desktop release. Use USB data
 and an internet connection: the app downloads a verified Espressif flashing
 tool without installing Python, VS Code, or PlatformIO. A source build needs
 the [firmware package target](development.md#desktop-firmware-packaging-and-verification)
-before running the app.
+before running the app. The bundled firmware matches that desktop release; it
+is not downloaded or checked for updates online.
+
+On connection, the app warns if the device reports a different USB protocol
+version or does not report one. Older firmware does not report this version,
+so its compatibility cannot be determined. Update the desktop from GitHub
+Releases if the device reports a newer protocol; for an older or unknown
+protocol, the Firmware page can install the bundled generic firmware on a
+supported board. A custom sketch must instead be rebuilt with a compatible
+OscForge library if you want to keep it. The warning does not block operations,
+and matching protocol versions do not guarantee that every feature is supported.
+If the board cannot answer the initial board-info request, the app cannot
+determine its protocol version; check the port and firmware, or use the
+Firmware page without connecting.
 
 1. For an update, read both Network and GPIO settings, then use
    **Profile** → **Export profile** from **GPIO**. Include the Wi-Fi password

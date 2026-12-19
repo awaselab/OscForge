@@ -154,6 +154,7 @@ class OscForgeImpl {
  bool mdnsInitialized_ = false;
  bool networkConfigDirty_ = true;
  static constexpr uint32_t kModeTimeoutMs = 3000U;
+ static constexpr uint32_t kUsbProtocolVersion = 1U;
  static constexpr uint32_t kWifiRetryMs = 10000U;
  static constexpr uint32_t kDiscoveryRetryMs = 30000U;
  static constexpr uint16_t kOscQueryHttpPort = 80U;

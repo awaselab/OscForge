@@ -53,7 +53,7 @@
             </DockPanel>
         </Border>
 
-        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
             <!-- Connection bar -->
             <Border BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,0,0,1"
                     Background="{DynamicResource SurfaceBrush}" Padding="20,12">
@@ -79,8 +79,20 @@
                 </Grid>
             </Border>
 
+            <Border Grid.Row="1" Classes="banner warning" Margin="24,16,24,0"
+                    IsVisible="{Binding Device.HasCompatibilityWarning}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <SelectableTextBlock Text="{Binding Device.CompatibilityWarning}" TextWrapping="Wrap" />
+                    <Button Grid.Column="1" Content="Open Firmware" Command="{Binding ShowFirmwareCommand}"
+                            IsVisible="{Binding Device.CanInstallBundledFirmware}" VerticalAlignment="Center" />
+                    <HyperlinkButton Grid.Column="1" Content="Desktop releases"
+                                     NavigateUri="https://github.com/awaselab/OscForge/releases"
+                                     IsVisible="{Binding Device.ShouldUpdateDesktop}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
             <!-- Pages -->
-            <DockPanel Grid.Row="1" IsVisible="{Binding !IsFirmwarePage}">
+            <DockPanel Grid.Row="2" IsVisible="{Binding !IsFirmwarePage}">
                 <Border DockPanel.Dock="Top" Classes="banner info" Margin="24,16,24,0"
                         IsVisible="{Binding !Device.IsConnected}">
                     <TextBlock Text="Connect to an OscForge board over USB to read and edit its settings." />
@@ -92,12 +104,12 @@
                     <Panel IsVisible="{Binding IsRelayRulesPage}"><views:RelayRulesView DataContext="{Binding RelayRules}" /></Panel>
                 </Panel>
             </DockPanel>
-            <Panel Grid.Row="1" IsVisible="{Binding IsFirmwarePage}">
+            <Panel Grid.Row="2" IsVisible="{Binding IsFirmwarePage}">
                 <views:FirmwareView DataContext="{Binding Firmware}" />
             </Panel>
 
             <!-- Status bar -->
-            <Border Grid.Row="2" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,1,0,0"
+            <Border Grid.Row="3" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,1,0,0"
                     Background="{DynamicResource SurfaceBrush}" Padding="20,8">
                 <StackPanel Spacing="2">
                     <SelectableTextBlock Text="{Binding Device.Status}" TextWrapping="Wrap" />

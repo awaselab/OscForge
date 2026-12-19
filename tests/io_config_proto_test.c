@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "pb_decode.h"
 #include "pb_encode.h"
@@ -26,5 +27,16 @@ int main(void) {
   assert(pb_decode(&input, oscforge_IoConfig_fields, &restored));
   assert(restored.bindings_count == 1);
   assert(restored.bindings[0].value_type == oscforge_IoValueType_IO_VALUE_INT32);
+
+  const uint8_t board_version[] = {0x28, 0x01};
+  oscforge_BoardInfoResponse board = oscforge_BoardInfoResponse_init_zero;
+  input = pb_istream_from_buffer(board_version, sizeof(board_version));
+  assert(pb_decode(&input, oscforge_BoardInfoResponse_fields, &board));
+  assert(board.protocol_version == 1);
+  uint8_t board_encoded[oscforge_BoardInfoResponse_size];
+  output = pb_ostream_from_buffer(board_encoded, sizeof(board_encoded));
+  assert(pb_encode(&output, oscforge_BoardInfoResponse_fields, &board));
+  assert(output.bytes_written == sizeof(board_version));
+  assert(memcmp(board_encoded, board_version, sizeof(board_version)) == 0);
   return 0;
 }

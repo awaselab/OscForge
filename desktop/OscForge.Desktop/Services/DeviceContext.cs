@@ -28,6 +28,7 @@ public sealed partial class DeviceContext : ObservableObject
     public partial UsbSession? Session { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CompatibilityWarning), nameof(HasCompatibilityWarning), nameof(CanInstallBundledFirmware), nameof(ShouldUpdateDesktop))]
     public partial BoardInfoResponse? Board { get; private set; }
 
     [ObservableProperty]
@@ -53,6 +54,10 @@ public sealed partial class DeviceContext : ObservableObject
     public bool IsConnected => Session is not null;
     public bool CanUseTools => !IsBusy && Session is not null;
     public bool HasFrameWarning => FrameWarning is not null;
+    public string? CompatibilityWarning => Board is { } board ? ProtocolCompatibility.Warning(board) : null;
+    public bool HasCompatibilityWarning => CompatibilityWarning is not null;
+    public bool CanInstallBundledFirmware => Board is { } board && ProtocolCompatibility.CanInstallBundledFirmware(board);
+    public bool ShouldUpdateDesktop => Board is { } board && board.ProtocolVersion > ProtocolCompatibility.Version;
     public bool CanCloseNow => readyToClose || (!IsBusy && Session is null);
 
     /// <summary>Raised after the session is dropped so pages can clear device data.</summary>

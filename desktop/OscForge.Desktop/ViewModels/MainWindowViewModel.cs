@@ -90,6 +90,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RefreshPorts() => ReloadPorts();
 
+    [RelayCommand]
+    private void ShowFirmware() => SelectedPageIndex = 4;
+
     private void ReloadPorts()
     {
         try
