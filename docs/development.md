@@ -2,6 +2,11 @@
 
 All commands are run from the repository root.
 
+The .NET SDK is pinned in [global.json](../global.json), which is also used by
+the desktop packaging workflow. Install that exact SDK for desktop development.
+SDK updates can change implicit Native AOT package versions; when updating the
+pin, regenerate and commit the desktop NuGet lock files together with it.
+
 ## Development setup
 
 ```bash
