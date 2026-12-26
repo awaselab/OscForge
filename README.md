@@ -20,8 +20,9 @@ uv run platformio run -t upload
 Configure the board over USB with [OscForge Desktop or the serial client](docs/user-guide.md).
 The device then sends OSC over the network without a PC relay. Optionally,
 OscForge Desktop can relay the values from the PC and rename, scale, or
-convert them first. The PC relay can find its target with OSCQuery, including
-VRChat on the same Windows PC.
+convert them first, receiving them over USB or, without a USB connection, over
+Wi-Fi. The PC relay can find its target with OSCQuery, including VRChat on the
+same Windows PC.
 
 For sketch examples, see [Basic.ino](examples/Basic/Basic.ino) and the
 [TGAM1 UART example](examples/TGAM1/README.md), which combines custom sensor

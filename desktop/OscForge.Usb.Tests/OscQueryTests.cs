@@ -107,6 +107,55 @@ public sealed class OscQueryTests
     }
 
     [Fact]
+    public void DecoderReadsWhatTheEncoderWritesAndRejectsUnsupportedPackets()
+    {
+        var bundle = new OscBundle
+        {
+            Address = "/a",
+            Params = { new OscParam { ValInt = -2 }, new OscParam { ValFloat = 0.5f }, new OscParam { ValStr = "hi" },
+                new OscParam { ValBool = true }, new OscParam { ValBool = false } }
+        };
+        var packet = OscMessage.Encode(bundle);
+        Assert.Equal(bundle, OscMessage.TryDecode(packet));
+        Assert.Null(OscMessage.TryDecode(packet.AsSpan(0, packet.Length - 4)));
+        Assert.Null(OscMessage.TryDecode([.. packet, 0, 0, 0, 0]));
+        Assert.Null(OscMessage.TryDecode("#bundle\0\0\0\0\0\0\0\0\0"u8));
+        Assert.Null(OscMessage.TryDecode("/a\0\0,d\0\0\0\0\0\0\0\0\0\0"u8));
+        Assert.Null(OscMessage.TryDecode("/a\0\0,\0\0\0"u8));
+    }
+
+    [Fact]
+    public async Task ReceiverRelaysWithRulesAndDiscardsItsOwnPackets()
+    {
+        using var target = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        using var relay = OscUdpRelay.Create((IPEndPoint)target.Client.LocalEndPoint!, "Receiver");
+        relay.Rules = RelayRuleSet.Create([new RelayRule { Address = "/in", OutputAddress = "/out" }]);
+        using var receiver = OscUdpReceiver.Start(0, relay);
+        using (var self = OscUdpRelay.Create(new IPEndPoint(IPAddress.Loopback, receiver.Port), "Self"))
+            Assert.Throws<InvalidDataException>(() => OscUdpReceiver.Start(receiver.Port, self));
+        using var device = new UdpClient(AddressFamily.InterNetwork);
+        var input = new OscBundle { Address = "/in", Params = { new OscParam { ValInt = 1 } } };
+        var listen = new IPEndPoint(IPAddress.Loopback, receiver.Port);
+        var packet = OscMessage.Encode(input);
+
+        device.Send([1, 2, 3, 4], 4, listen);
+        device.Send(packet, packet.Length, listen);
+        var relayed = await target.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal("/out", OscMessage.TryDecode(relayed.Buffer)?.Address);
+        Assert.Equal(input, await receiver.Values.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(1, receiver.Invalid);
+
+        // A target that later resolves to the receiver itself must not loop.
+        relay.Retarget(listen);
+        device.Send(packet, packet.Length, listen);
+        for (var i = 0; i < 300 && receiver.Looped == 0; i++)
+            await Task.Delay(10);
+        Assert.Equal(1, receiver.Looped);
+        Assert.Equal(2, receiver.Received);
+        Assert.Equal(2, relay.Sent);
+    }
+
+    [Fact]
     public async Task RelayWithoutTargetSendsNothingAndDoesNotResend()
     {
         using var receiver = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));

@@ -94,14 +94,19 @@
             <!-- Pages -->
             <DockPanel Grid.Row="2" IsVisible="{Binding !IsFirmwarePage}">
                 <Border DockPanel.Dock="Top" Classes="banner info" Margin="24,16,24,0"
-                        IsVisible="{Binding !Device.IsConnected}">
+                        IsVisible="{Binding ShowConnectBanner}">
                     <TextBlock Text="Connect to an OscForge board over USB to read and edit its settings." />
                 </Border>
-                <Panel IsEnabled="{Binding Device.CanUseTools}">
-                    <Panel IsVisible="{Binding IsNetworkPage}"><views:NetworkView DataContext="{Binding Network}" /></Panel>
-                    <Panel IsVisible="{Binding IsGpioPage}"><views:GpioView DataContext="{Binding Gpio}" /></Panel>
-                    <Panel IsVisible="{Binding IsMonitorPage}"><views:MonitorView DataContext="{Binding Monitor}" /></Panel>
-                    <Panel IsVisible="{Binding IsRelayRulesPage}"><views:RelayRulesView DataContext="{Binding RelayRules}" /></Panel>
+                <Panel>
+                    <Panel IsEnabled="{Binding Device.CanUseTools}">
+                        <Panel IsVisible="{Binding IsNetworkPage}"><views:NetworkView DataContext="{Binding Network}" /></Panel>
+                        <Panel IsVisible="{Binding IsGpioPage}"><views:GpioView DataContext="{Binding Gpio}" /></Panel>
+                    </Panel>
+                    <!-- The Wi-Fi relay and its rules work without a USB connection. -->
+                    <Panel IsEnabled="{Binding !Device.IsBusy}">
+                        <Panel IsVisible="{Binding IsMonitorPage}"><views:MonitorView DataContext="{Binding Monitor}" /></Panel>
+                        <Panel IsVisible="{Binding IsRelayRulesPage}"><views:RelayRulesView DataContext="{Binding RelayRules}" /></Panel>
+                    </Panel>
                 </Panel>
             </DockPanel>
             <Panel Grid.Row="2" IsVisible="{Binding IsFirmwarePage}">

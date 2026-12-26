@@ -47,6 +47,59 @@ public static class OscMessage
         return packet.ToArray();
     }
 
+    /// <summary>
+    /// Decodes one OSC message with <c>i</c>, <c>f</c>, <c>s</c>, <c>T</c>, and <c>F</c> arguments.
+    /// Returns null for bundles, other argument types, messages without arguments, and malformed packets.
+    /// </summary>
+    public static OscBundle? TryDecode(ReadOnlySpan<byte> packet)
+    {
+        if (packet.Length % 4 != 0)
+            return null;
+        var offset = 0;
+        if (ReadString(packet, ref offset) is not { } address || !address.StartsWith('/') ||
+            ReadString(packet, ref offset) is not { Length: > 1 } tags || tags[0] != ',')
+            return null;
+        var bundle = new OscBundle { Address = address };
+        foreach (var tag in tags.AsSpan(1))
+        {
+            switch (tag)
+            {
+                case 'i' when offset + 4 <= packet.Length:
+                    bundle.Params.Add(new OscParam { ValInt = BinaryPrimitives.ReadInt32BigEndian(packet[offset..]) });
+                    offset += 4;
+                    break;
+                case 'f' when offset + 4 <= packet.Length:
+                    bundle.Params.Add(new OscParam { ValFloat = BinaryPrimitives.ReadSingleBigEndian(packet[offset..]) });
+                    offset += 4;
+                    break;
+                case 's':
+                    if (ReadString(packet, ref offset) is not { } text)
+                        return null;
+                    bundle.Params.Add(new OscParam { ValStr = text });
+                    break;
+                case 'T':
+                case 'F':
+                    bundle.Params.Add(new OscParam { ValBool = tag == 'T' });
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return offset == packet.Length ? bundle : null;
+    }
+
+    private static string? ReadString(ReadOnlySpan<byte> packet, ref int offset)
+    {
+        var length = packet[offset..].IndexOf((byte)0);
+        if (length < 0)
+            return null;
+        string text;
+        try { text = new UTF8Encoding(false, true).GetString(packet.Slice(offset, length)); }
+        catch (DecoderFallbackException) { return null; }
+        offset += length + 4 - length % 4;
+        return offset <= packet.Length ? text : null;
+    }
+
     private static void AppendString(List<byte> output, string value)
     {
         var bytes = Encoding.UTF8.GetBytes(value);
@@ -82,6 +135,16 @@ public sealed class OscUdpRelay : IDisposable
 
     /// <summary>OSCQuery service instance name, or null for a manually entered target.</summary>
     public string? ServiceName { get; }
+
+    /// <summary>Local UDP port the relay sends from, or null before the first send.</summary>
+    public int? LocalPort
+    {
+        get
+        {
+            try { return (socket.LocalEndPoint as IPEndPoint)?.Port; }
+            catch (ObjectDisposedException) { return null; }
+        }
+    }
 
     public long Sent => Interlocked.Read(ref sent);
     public long Failed => Interlocked.Read(ref failed);

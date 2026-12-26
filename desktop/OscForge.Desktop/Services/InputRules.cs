@@ -21,6 +21,12 @@ internal static class InputRules
         ushort.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port)
             ? port : throw new InvalidDataException($"{name} must be an integer from 0 to 65535.");
 
+    public static bool TryPort(string? text, out int port)
+    {
+        port = ushort.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : 0;
+        return port != 0;
+    }
+
     public static bool IsIpv4(string text) => text.Split('.') is { Length: 4 } parts &&
         parts.All(part => byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _)) &&
         IPAddress.TryParse(text, out var address) && address.AddressFamily == AddressFamily.InterNetwork;

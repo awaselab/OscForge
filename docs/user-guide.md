@@ -157,7 +157,7 @@ appears, check the cable and try another USB port.
    Stopping the monitor or disconnecting normally restores Standalone mode;
    on an unexpected disconnect the firmware falls back when keepalives expire.
 6. To send OSC from the PC instead of the ESP32, choose the relay target on
-   **Monitor** and click **Start PC relay**. **Manual host and port** (default
+   **Monitor** and click **Start USB relay**. **Manual host and port** (default
    `127.0.0.1` port `9000`, VRChat on the same PC) sends to a fixed address.
    **OSCQuery discovery** searches this PC and the local network (about 3
    seconds; **Search** repeats it) and lists each service's name, UDP target,
@@ -165,8 +165,9 @@ appears, check the cable and try another USB port.
    which the ESP32 cannot discover itself. Select a service yourself; do not
    select an OscForge device, which also appears. The last service name you
    relayed to is preselected after a search when exactly one service has that
-   name (only the name is stored, in `relay-target.json` next to the relay
-   rules file described in step 7). Starting the relay checks the service again and does not start if it
+   name. The target type, manual host and port, service name (never its
+   address), and Wi-Fi listen port are stored in `relay-target.json` next to
+   the relay rules file described in step 7 when a relay starts. Starting the relay checks the service again and does not start if it
    is gone. While relaying, if the service stops being found the counter shows
    **waiting** and the PC sends nothing until the same name returns; it never
    switches to another service. VRChat advertises a new `VRChat-Client-…`
@@ -174,7 +175,7 @@ appears, check the cable and try another USB port.
    search, and select the new name.
    The ESP32 stops its own OSC output and the app sends each
    USB value unchanged; the monitor keeps updating and the counter shows sent
-   and failed messages. **Stop PC relay** or **Disconnect** stops the PC first and
+   and failed messages. **Stop USB relay** or **Disconnect** stops the PC first and
    then returns the ESP32 to direct OSC. If USB is unplugged or the app quits or
    hangs, the PC stops sending and the ESP32 resumes direct OSC about 3 seconds
    later (it needs power and its Wi-Fi network for that). Reconnecting does not
@@ -182,6 +183,19 @@ appears, check the cable and try another USB port.
    button held during a disconnect can stay pressed in VRChat until it changes
    again. Older firmware without PC relay support only starts the monitor and
    keeps its own OSC output; flash the current firmware to use PC relay.
+   **Wi-Fi relay** does the same without USB, which helps when the device
+   should not share a USB ground with the PC. Wi-Fi only removes the USB
+   connection to the PC; it does not make the device or anything connected
+   to mains power safe, so isolate those separately. On **Network**, set the
+   ESP32 to Direct UDP with the PC address shown on the Wi-Fi relay card as
+   the target host and the listen port (default `9100`) as the target port,
+   then disconnect USB if you like. Choose the relay target and click **Start
+   Wi-Fi relay**; allow the port through the firewall if asked. **Monitor**
+   and **Relay rules** work without a USB connection, and the counter shows
+   received, unsupported, and sent messages. Unlike the USB relay, there is
+   no fallback: while the app is stopped, the ESP32 keeps sending to the PC
+   and those values are lost. VRChat-to-ESP32 messages still go directly to
+   the ESP32's local port.
 7. On **Relay rules**, change values before the PC relays them. Select a row
    on **Monitor** first to prefill **Add rule** with its address. Each rule
    matches one exact address; addresses without a rule are sent unchanged.

@@ -46,7 +46,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnSelectedPortChanged(string? value) => Firmware.Port = value;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNetworkPage), nameof(IsGpioPage), nameof(IsMonitorPage), nameof(IsRelayRulesPage), nameof(IsFirmwarePage))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkPage), nameof(IsGpioPage), nameof(IsMonitorPage), nameof(IsRelayRulesPage), nameof(IsFirmwarePage), nameof(ShowConnectBanner))]
     public partial int SelectedPageIndex { get; set; }
 
     public bool IsNetworkPage => SelectedPageIndex == 0;
@@ -54,6 +54,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsMonitorPage => SelectedPageIndex == 2;
     public bool IsRelayRulesPage => SelectedPageIndex == 3;
     public bool IsFirmwarePage => SelectedPageIndex == 4;
+
+    /// <summary>Only Network and GPIO need a USB connection; Monitor and Relay rules also serve the Wi-Fi relay.</summary>
+    public bool ShowConnectBanner => !Device.IsConnected && (IsNetworkPage || IsGpioPage);
 
     public bool CanSelectPort => !Device.IsBusy && !Device.IsConnected;
     public bool CanConnect => !Device.IsBusy && (Device.IsConnected || SelectedPort is not null);
@@ -79,6 +82,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(ConnectButtonText));
                 OnPropertyChanged(nameof(ModeLabel));
                 OnPropertyChanged(nameof(IsModeActive));
+                OnPropertyChanged(nameof(ShowConnectBanner));
                 break;
             case nameof(DeviceContext.Mode):
                 OnPropertyChanged(nameof(ModeLabel));
@@ -131,5 +135,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         await Device.ConnectAsync(port);
     });
 
-    public void Dispose() => monitorTimer.Stop();
+    public void Dispose()
+    {
+        monitorTimer.Stop();
+        Device.StopWifiRelay();
+    }
 }

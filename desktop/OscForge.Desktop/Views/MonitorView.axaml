@@ -7,45 +7,70 @@
         <StackPanel Spacing="4">
             <TextBlock Classes="pageTitle" Text="Monitor" />
             <TextBlock Classes="subtle"
-                       Text="Latest value per OSC address, received over USB. Hybrid mode keeps direct OSC active." />
+                       Text="Latest value per OSC address, received over USB or the Wi-Fi relay. Hybrid mode keeps direct OSC active." />
         </StackPanel>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16">
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="cardTitle" Text="USB monitor" />
-                        <TextBlock Classes="caption" TextWrapping="Wrap"
-                                   Text="Mirrors values to this app. Stop the monitor before saving network settings." />
+            <StackPanel Spacing="16">
+                <Border Classes="card">
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="cardTitle" Text="USB" />
+                            <TextBlock Classes="caption" TextWrapping="Wrap"
+                                       Text="Monitor mirrors values to this app; stop it before saving network settings. USB relay stops the ESP32's own OSC and sends the USB values to the relay target. If USB or the app stops, the ESP32 resumes direct OSC after about 3 seconds." />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Classes="accent" Content="{Binding MonitorButtonText}" Command="{Binding ToggleMonitorCommand}"
+                                    IsEnabled="{Binding CanToggleMonitor}" />
+                            <Button Content="{Binding RelayButtonText}" Command="{Binding ToggleRelayCommand}"
+                                    IsEnabled="{Binding IsUsbConnected}" />
+                            <Button Content="Clear values" Command="{Binding ClearValuesCommand}" />
+                        </StackPanel>
+                        <TextBlock Classes="caption" Text="Connect a board over USB to monitor or relay over USB."
+                                   IsVisible="{Binding !IsUsbConnected}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption mono" Text="{Binding RelayStatus}" IsVisible="{Binding IsRelaying}"
+                                   TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Classes="accent" Content="{Binding MonitorButtonText}" Command="{Binding ToggleMonitorCommand}"
-                                IsEnabled="{Binding CanToggleMonitor}" />
-                        <Button Content="Clear values" Command="{Binding ClearValuesCommand}" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
 
-            <Border Grid.Column="1" Classes="card">
+                <Border Classes="card">
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="cardTitle" Text="Wi-Fi relay" />
+                            <TextBlock Classes="caption" TextWrapping="Wrap"
+                                       Text="Receives OSC on this PC (no USB needed) and sends it to the relay target, applying saved relay rules. Set the ESP32 to Direct UDP with this PC's address and the listen port, and allow the port through the firewall." />
+                        </StackPanel>
+                        <Grid ColumnDefinitions="Auto,90,*" ColumnSpacing="8">
+                            <TextBlock Classes="formLabel" Text="Listen port" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1" Text="{Binding WifiListenPort}" IsEnabled="{Binding CanEditWifiListenPort}"
+                                     PlaceholderText="Port" AutomationProperties.Name="Wi-Fi relay listen port" />
+                            <Button Grid.Column="2" HorizontalAlignment="Right" Content="{Binding WifiRelayButtonText}"
+                                    Command="{Binding ToggleWifiRelayCommand}" />
+                        </Grid>
+                        <SelectableTextBlock Classes="caption mono" Text="{Binding LocalAddresses}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption mono" Text="{Binding WifiRelayStatus}" IsVisible="{Binding IsWifiRelaying}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="2">
-                        <TextBlock Classes="cardTitle" Text="PC relay" />
+                        <TextBlock Classes="cardTitle" Text="Relay target" />
                         <TextBlock Classes="caption" TextWrapping="Wrap"
-                                   Text="The ESP32 stops sending OSC and this app sends the USB values, applying saved relay rules. If USB or the app stops, the ESP32 resumes direct OSC after about 3 seconds." />
+                                   Text="Where the USB and Wi-Fi relays send OSC. Stop both relays to change it." />
                     </StackPanel>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <ComboBox SelectedIndex="{Binding RelayTargetKind}" IsEnabled="{Binding CanEditRelayTarget}"
-                                  HorizontalAlignment="Stretch" AutomationProperties.Name="PC relay target type">
-                            <ComboBoxItem Content="Manual host and port" />
-                            <ComboBoxItem Content="OSCQuery discovery" />
-                        </ComboBox>
-                        <Button Grid.Column="1" Content="{Binding RelayButtonText}" Command="{Binding ToggleRelayCommand}" />
-                    </Grid>
+                    <ComboBox SelectedIndex="{Binding RelayTargetKind}" IsEnabled="{Binding CanEditRelayTarget}"
+                              HorizontalAlignment="Stretch" AutomationProperties.Name="Relay target type">
+                        <ComboBoxItem Content="Manual host and port" />
+                        <ComboBoxItem Content="OSCQuery discovery" />
+                    </ComboBox>
                     <Grid ColumnDefinitions="*,90" ColumnSpacing="8" IsVisible="{Binding !IsOscQueryTarget}">
                         <TextBox Text="{Binding RelayHost}" IsEnabled="{Binding CanEditRelayTarget}"
-                                 PlaceholderText="Host" AutomationProperties.Name="PC relay host" />
+                                 PlaceholderText="Host" AutomationProperties.Name="Relay target host" />
                         <TextBox Grid.Column="1" Text="{Binding RelayPort}" IsEnabled="{Binding CanEditRelayTarget}"
-                                 PlaceholderText="Port" AutomationProperties.Name="PC relay port" />
+                                 PlaceholderText="Port" AutomationProperties.Name="Relay target port" />
                     </Grid>
                     <StackPanel Spacing="6" IsVisible="{Binding IsOscQueryTarget}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -66,8 +91,6 @@
                         </Grid>
                         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding OscQueryStatus}" />
                     </StackPanel>
-                    <TextBlock Classes="caption mono" Text="{Binding RelayStatus}" IsVisible="{Binding IsRelaying}"
-                               TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </Grid>
@@ -81,7 +104,7 @@
                 </Grid>
                 <Panel>
                     <TextBlock Classes="subtle" Margin="12,4" IsVisible="{Binding !HasValues}"
-                               Text="No values yet. Start the monitor or PC relay and use the board's inputs." />
+                               Text="No values yet. Start the monitor or a relay and use the board's inputs." />
                     <ListBox Classes="plain" ItemsSource="{Binding Values}" SelectedItem="{Binding SelectedValue}"
                              AutomationProperties.Name="Live OSC values">
                         <ListBox.ItemTemplate>

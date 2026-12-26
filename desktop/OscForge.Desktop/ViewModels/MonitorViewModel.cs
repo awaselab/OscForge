@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Oscforge.Desktop.Services;
@@ -12,12 +14,14 @@ public sealed partial class MonitorViewModel : ObservableObject
 {
     private const int MaximumAddresses = 200;
     private const int OscQueryTargetKind = 1;
+    private const int DefaultWifiListenPort = 9100;
 
     private readonly DeviceContext device;
     private readonly GpioViewModel gpio;
     private readonly RelayRulesViewModel relayRules;
     private readonly Dictionary<string, MonitorRow> latest = new(StringComparer.Ordinal);
     private string? rememberedServiceName;
+    private readonly bool initialized;
 
     public MonitorViewModel(DeviceContext device, GpioViewModel gpio, RelayRulesViewModel relayRules)
     {
@@ -25,15 +29,21 @@ public sealed partial class MonitorViewModel : ObservableObject
         this.gpio = gpio;
         this.relayRules = relayRules;
         Values = [];
-        RelayHost = "127.0.0.1";
-        RelayPort = "9000";
+        var preferences = RelayTargetSettings.Load();
+        RelayHost = preferences.ManualHost ?? "127.0.0.1";
+        RelayPort = (preferences.ManualPort ?? 9000).ToString(CultureInfo.InvariantCulture);
+        RelayTargetKind = preferences.UseOscQuery ? OscQueryTargetKind : 0;
         RelayStatus = "";
+        WifiListenPort = (preferences.WifiListenPort ?? DefaultWifiListenPort).ToString(CultureInfo.InvariantCulture);
+        WifiRelayStatus = "";
+        LocalAddresses = DescribeLocalAddresses();
         OscQueryServices = [];
-        rememberedServiceName = RelayTargetSettings.LoadServiceName();
+        rememberedServiceName = preferences.ServiceName;
         OscQueryStatus = "Search for OSCQuery services on this PC and the local network." +
             (rememberedServiceName is null ? "" : $" Last used: \"{rememberedServiceName}\".");
         device.PropertyChanged += OnDevicePropertyChanged;
         device.Released += (_, _) => Reset();
+        initialized = true;
     }
 
     [ObservableProperty] public partial IReadOnlyList<MonitorRow> Values { get; private set; }
@@ -41,6 +51,9 @@ public sealed partial class MonitorViewModel : ObservableObject
     [ObservableProperty] public partial string? RelayHost { get; set; }
     [ObservableProperty] public partial string? RelayPort { get; set; }
     [ObservableProperty] public partial string RelayStatus { get; private set; }
+    [ObservableProperty] public partial string? WifiListenPort { get; set; }
+    [ObservableProperty] public partial string WifiRelayStatus { get; private set; }
+    [ObservableProperty] public partial string LocalAddresses { get; private set; }
 
     /// <summary>0 = manual host and port (default), 1 = OSCQuery discovery.</summary>
     [ObservableProperty]
@@ -53,34 +66,53 @@ public sealed partial class MonitorViewModel : ObservableObject
 
     public bool IsOscQueryTarget => RelayTargetKind == OscQueryTargetKind;
 
+    public bool IsUsbConnected => device.IsConnected;
     public bool IsMonitoring => device.Mode != OperationMode.ModeStandalone;
     public bool IsRelaying => device.Mode == OperationMode.ModePcRelay;
+    public bool IsWifiRelaying => device.WifiRelay is not null;
     public string MonitorButtonText => device.Mode == OperationMode.ModeStandalone ? "Start monitor" : "Stop monitor";
-    public string RelayButtonText => IsRelaying ? "Stop PC relay" : "Start PC relay";
-    public bool CanToggleMonitor => !IsRelaying;
-    public bool CanEditRelayTarget => !IsRelaying;
+    public string RelayButtonText => IsRelaying ? "Stop USB relay" : "Start USB relay";
+    public string WifiRelayButtonText => IsWifiRelaying ? "Stop Wi-Fi relay" : "Start Wi-Fi relay";
+    public bool CanToggleMonitor => IsUsbConnected && !IsRelaying;
+    public bool CanEditRelayTarget => !IsRelaying && !IsWifiRelaying;
+    public bool CanEditWifiListenPort => !IsWifiRelaying;
     public bool HasValues => Values.Count != 0;
 
     private void OnDevicePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DeviceContext.Mode))
+        switch (e.PropertyName)
         {
-            OnPropertyChanged(nameof(IsMonitoring));
-            OnPropertyChanged(nameof(IsRelaying));
-            OnPropertyChanged(nameof(MonitorButtonText));
-            OnPropertyChanged(nameof(RelayButtonText));
-            OnPropertyChanged(nameof(CanToggleMonitor));
-            OnPropertyChanged(nameof(CanEditRelayTarget));
+            case nameof(DeviceContext.Mode):
+                OnPropertyChanged(nameof(IsMonitoring));
+                OnPropertyChanged(nameof(IsRelaying));
+                OnPropertyChanged(nameof(MonitorButtonText));
+                OnPropertyChanged(nameof(RelayButtonText));
+                OnPropertyChanged(nameof(CanToggleMonitor));
+                OnPropertyChanged(nameof(CanEditRelayTarget));
+                break;
+            case nameof(DeviceContext.Session):
+                OnPropertyChanged(nameof(IsUsbConnected));
+                OnPropertyChanged(nameof(CanToggleMonitor));
+                break;
+            case nameof(DeviceContext.Relay) when device.Relay is null:
+                RelayStatus = "";
+                break;
+            case nameof(DeviceContext.WifiRelay):
+                OnPropertyChanged(nameof(IsWifiRelaying));
+                OnPropertyChanged(nameof(WifiRelayButtonText));
+                OnPropertyChanged(nameof(CanEditRelayTarget));
+                OnPropertyChanged(nameof(CanEditWifiListenPort));
+                if (device.WifiRelay is null)
+                    WifiRelayStatus = "";
+                break;
         }
-        else if (e.PropertyName == nameof(DeviceContext.Relay) && device.Relay is null)
-            RelayStatus = "";
     }
 
     partial void OnValuesChanged(IReadOnlyList<MonitorRow> value) => OnPropertyChanged(nameof(HasValues));
 
     partial void OnRelayTargetKindChanged(int value)
     {
-        if (value == OscQueryTargetKind && OscQueryServices.Count == 0 && SearchOscQueryCommand.CanExecute(null))
+        if (initialized && value == OscQueryTargetKind && OscQueryServices.Count == 0 && SearchOscQueryCommand.CanExecute(null))
             SearchOscQueryCommand.Execute(null);
     }
 
@@ -138,26 +170,8 @@ public sealed partial class MonitorViewModel : ObservableObject
             device.Status = "PC relay stopped. The ESP32 resumed direct OSC (Standalone mode).";
             return;
         }
-        OscUdpRelay relaySender;
-        string? serviceName = null;
-        if (IsOscQueryTarget)
-        {
-            serviceName = SelectedOscQueryService?.Name ??
-                throw new InvalidDataException("Search for OSCQuery services and select one before starting the PC relay.");
-            // Resolve the name again right before switching modes; the listed endpoint may be stale.
-            device.Status = $"Checking OSCQuery service \"{serviceName}\"...";
-            var result = await OscQueryDiscovery.SearchAsync();
-            ShowOscQueryServices(result, serviceName);
-            var service = OscQueryDiscovery.FindByName(result.Services, serviceName) ?? throw new IOException(
-                $"OSCQuery service \"{serviceName}\" was not found, is not unique, or has no UDP target. " +
-                "PC relay was not started and the ESP32 mode is unchanged.");
-            relaySender = OscUdpRelay.Create(service.Target, serviceName);
-        }
-        else
-        {
-            var port = InputRules.PortNumber(RelayPort, "Relay port");
-            relaySender = await OscUdpRelay.CreateAsync(RelayHost?.Trim() ?? "", port);
-        }
+        var relaySender = await CreateRelaySenderAsync("USB relay was not started and the ESP32 mode is unchanged.");
+        var serviceName = relaySender.ServiceName;
         var rules = relayRules.SavedRules;
         relaySender.Rules = rules;
         SyncResponse response;
@@ -175,22 +189,106 @@ public sealed partial class MonitorViewModel : ObservableObject
                 "The monitor is running and the ESP32 keeps its own OSC output. Update the firmware to use PC relay.";
             return;
         }
-        device.BeginRelay(relaySender, serviceName is null
-            ? null
-            : new OscQueryRelayTarget(relaySender, serviceName, OscQueryDiscovery.SearchAsync));
-        var note = "";
-        if (serviceName is not null)
-        {
-            rememberedServiceName = serviceName;
-            try { RelayTargetSettings.SaveServiceName(serviceName); }
-            catch (Exception ex) when (InputRules.IsOperationError(ex))
-            {
-                note = $" The service name was not remembered: {ex.Message}";
-            }
-        }
-        device.Status = $"PC relay running to {DescribeTarget(relaySender)} with {rules.Count} saved rule(s). " +
-            "ESP32 direct OSC is stopped." + (relayRules.IsDirty ? " Unsaved rule edits are not applied." : "") + note;
+        device.BeginRelay(relaySender, TrackTarget(relaySender));
+        device.Status = $"USB relay running to {DescribeTarget(relaySender)} with {rules.Count} saved rule(s). " +
+            "ESP32 direct OSC is stopped." + (relayRules.IsDirty ? " Unsaved rule edits are not applied." : "") +
+            RememberTarget(null);
     });
+
+    [RelayCommand]
+    private Task ToggleWifiRelay() => device.RunAsync(async () =>
+    {
+        if (device.WifiRelay is not null)
+        {
+            device.StopWifiRelay();
+            device.Status = "Wi-Fi relay stopped. OSC sent to this PC is no longer relayed.";
+            return;
+        }
+        var listenPort = InputRules.PortNumber(WifiListenPort, "Listen port");
+        if (listenPort == 0)
+            throw new InvalidDataException("Listen port must be an integer from 1 to 65535.");
+        var relaySender = await CreateRelaySenderAsync("Wi-Fi relay was not started.");
+        OscUdpReceiver receiver;
+        try
+        {
+            relaySender.Rules = relayRules.SavedRules;
+            receiver = OscUdpReceiver.Start(listenPort, relaySender);
+        }
+        catch
+        {
+            relaySender.Dispose();
+            throw;
+        }
+        device.BeginWifiRelay(receiver, TrackTarget(relaySender));
+        LocalAddresses = DescribeLocalAddresses();
+        device.Status = $"Wi-Fi relay listening on UDP port {listenPort} and sending to {DescribeTarget(relaySender)} " +
+            $"with {relaySender.Rules.Count} saved rule(s)." +
+            (relayRules.IsDirty ? " Unsaved rule edits are not applied." : "") + RememberTarget(listenPort);
+    });
+
+    /// <summary>Creates a sender for the selected target; OSCQuery names are resolved again because the list may be stale.</summary>
+    private async Task<OscUdpRelay> CreateRelaySenderAsync(string notStarted)
+    {
+        if (!IsOscQueryTarget)
+            return await OscUdpRelay.CreateAsync(RelayHost?.Trim() ?? "", InputRules.PortNumber(RelayPort, "Relay port"));
+        var serviceName = SelectedOscQueryService?.Name ??
+            throw new InvalidDataException("Search for OSCQuery services and select one before starting a relay.");
+        device.Status = $"Checking OSCQuery service \"{serviceName}\"...";
+        var result = await OscQueryDiscovery.SearchAsync();
+        ShowOscQueryServices(result, serviceName);
+        var service = OscQueryDiscovery.FindByName(result.Services, serviceName) ?? throw new IOException(
+            $"OSCQuery service \"{serviceName}\" was not found, is not unique, or has no UDP target. {notStarted}");
+        return OscUdpRelay.Create(service.Target, serviceName);
+    }
+
+    private static OscQueryRelayTarget? TrackTarget(OscUdpRelay relay) => relay.ServiceName is { } name
+        ? new OscQueryRelayTarget(relay, name, OscQueryDiscovery.SearchAsync)
+        : null;
+
+    /// <summary>Stores the target in use (and the Wi-Fi listen port when given); returns a note if that failed.</summary>
+    private string RememberTarget(int? listenPort)
+    {
+        var previous = RelayTargetSettings.Load();
+        if (IsOscQueryTarget)
+            rememberedServiceName = SelectedOscQueryService?.Name ?? rememberedServiceName;
+        var manualPort = InputRules.TryPort(RelayPort, out var port) ? port : previous.ManualPort;
+        try
+        {
+            RelayTargetSettings.Save(new RelayTargetPreferences(IsOscQueryTarget,
+                IsOscQueryTarget ? previous.ManualHost : RelayHost?.Trim(),
+                IsOscQueryTarget ? previous.ManualPort : manualPort,
+                rememberedServiceName, listenPort ?? previous.WifiListenPort));
+            return "";
+        }
+        catch (Exception ex) when (InputRules.IsOperationError(ex))
+        {
+            return $" The relay target was not remembered: {ex.Message}";
+        }
+    }
+
+    private static string DescribeLocalAddresses()
+    {
+        try
+        {
+            var addresses = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(nic => nic.OperationalStatus == OperationalStatus.Up &&
+                    nic.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)
+                .Select(unicast => unicast.Address)
+                .Where(address => address.AddressFamily == AddressFamily.InterNetwork &&
+                    !address.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+                .Select(address => address.ToString())
+                .Distinct()
+                .ToArray();
+            return addresses.Length == 0
+                ? "This PC has no IPv4 network address."
+                : $"This PC: {string.Join(", ", addresses)}";
+        }
+        catch (NetworkInformationException)
+        {
+            return "";
+        }
+    }
 
     private static string DescribeTarget(OscUdpRelay relay) => relay.ServiceName is { } name
         ? relay.Target is { } target ? $"\"{name}\" ({target})" : $"\"{name}\""
@@ -203,25 +301,19 @@ public sealed partial class MonitorViewModel : ObservableObject
     {
         if (device.Session is { } link)
             while (link.Values.TryRead(out _)) { }
+        if (device.WifiRelay is { } receiver)
+            while (receiver.Values.TryRead(out _)) { }
         latest.Clear();
         gpio.ClearLiveValues();
         Values = [];
     }
 
-    /// <summary>Drains values received over USB; called by the UI timer.</summary>
+    /// <summary>Drains values received over USB and the Wi-Fi relay; called by the UI timer.</summary>
     public void Poll()
     {
-        if (device.Session is not { } link)
-            return;
-        var changed = false;
-        for (var i = 0; i < 256 && link.Values.TryRead(out var bundle); i++)
-        {
-            if (latest.Count == MaximumAddresses && !latest.ContainsKey(bundle.Address))
-                latest.Remove(latest.Keys.First());
-            latest[bundle.Address] = new(bundle.Address,
-                string.Join(", ", bundle.Params.Select(FormatValue)), DateTime.Now.ToString("HH:mm:ss"));
-            changed = true;
-        }
+        var link = device.Session;
+        var receiver = device.WifiRelay;
+        var changed = (link is not null && Drain(link.Values)) | (receiver is not null && Drain(receiver.Values));
         if (changed)
         {
             var selected = SelectedValue?.Address;
@@ -231,16 +323,41 @@ public sealed partial class MonitorViewModel : ObservableObject
             gpio.ShowLiveValues(latest);
         }
         if (device.Relay is { } active)
-            RelayStatus = (active.Target is null
-                    ? $"→ waiting for \"{active.ServiceName}\" (not found; nothing is sent)"
-                    : $"→ {DescribeTarget(active)}") +
-                $" · sent {active.Sent}" +
-                (active.Dropped == 0 ? "" : $" · dropped {active.Dropped}") +
-                (active.Failed == 0 ? "" : $" · failed {active.Failed}") +
-                (active.Unsent == 0 ? "" : $" · not sent while waiting {active.Unsent}");
-        var invalid = link.InvalidFrames;
-        device.FrameWarning = invalid == 0 ? null : $"Discarded malformed USB frames: {invalid}";
+            RelayStatus = DescribeCounters(active);
+        if (receiver is not null)
+            WifiRelayStatus = $"UDP :{receiver.Port} · received {receiver.Received}" +
+                (receiver.Invalid == 0 ? "" : $" · unsupported {receiver.Invalid}") +
+                (receiver.Looped == 0 ? "" : $" · loop discarded {receiver.Looped}") +
+                " " + DescribeCounters(receiver.Relay);
+        if (link is not null)
+        {
+            var invalid = link.InvalidFrames;
+            device.FrameWarning = invalid == 0 ? null : $"Discarded malformed USB frames: {invalid}";
+        }
     }
+
+    private bool Drain(System.Threading.Channels.ChannelReader<OscBundle> values)
+    {
+        var changed = false;
+        for (var i = 0; i < 256 && values.TryRead(out var bundle); i++)
+        {
+            if (latest.Count == MaximumAddresses && !latest.ContainsKey(bundle.Address))
+                latest.Remove(latest.Keys.First());
+            latest[bundle.Address] = new(bundle.Address,
+                string.Join(", ", bundle.Params.Select(FormatValue)), DateTime.Now.ToString("HH:mm:ss"));
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static string DescribeCounters(OscUdpRelay relay) =>
+        (relay.Target is null
+            ? $"→ waiting for \"{relay.ServiceName}\" (not found; nothing is sent)"
+            : $"→ {DescribeTarget(relay)}") +
+        $" · sent {relay.Sent}" +
+        (relay.Dropped == 0 ? "" : $" · dropped {relay.Dropped}") +
+        (relay.Failed == 0 ? "" : $" · failed {relay.Failed}") +
+        (relay.Unsent == 0 ? "" : $" · not sent while waiting {relay.Unsent}");
 
     private static string FormatValue(OscParam value) => value.ValueCase switch
     {

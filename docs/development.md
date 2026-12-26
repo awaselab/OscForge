@@ -111,6 +111,15 @@ unplug USB, force-quit the app, and reconnect (direct OSC returns after about
 3 seconds, and reconnecting does not restart the relay). Then repeat with
 VRChat as the target.
 
+To check the Wi-Fi relay, set the ESP32 to Direct UDP with the PC's LAN
+address and the desktop listen port (`9100` by default), run the receiver
+above, set the relay target to the receiver, and click **Start Wi-Fi relay**
+with USB disconnected. The receiver should print packets only from the PC's
+address, with relay rules applied, and nothing while the Wi-Fi relay is
+stopped. Setting the relay target to the PC's own listen port must be refused.
+Check that the OS firewall prompt or rule allows the listen port on both
+published platforms.
+
 To check the OSCQuery relay target, run two receivers with different names and
 ports, select one on **Monitor** with **OSCQuery discovery**, and start the
 relay:
@@ -161,9 +170,11 @@ password is treated as empty. Use `--no-persist` for a temporary test setting.
 generators and compiled bindings, so it stays Native AOT compatible:
 
 - `Services/DeviceContext.cs` owns the USB session, board capabilities,
-  operation mode, busy flag, status line, and the active PC relay sender with
+  operation mode, busy flag, status line, the active USB relay sender, and
+  the Wi-Fi relay receiver (`OscUdpReceiver`, independent of USB), each with
   its OSCQuery target tracker. Pages run device operations through
-  `DeviceContext.RunAsync`.
+  `DeviceContext.RunAsync`. Network and GPIO need a USB session; Monitor and
+  Relay rules stay usable without one for the Wi-Fi relay.
 - `ViewModels/` has one view model per page (`Network`, `Gpio`, `Monitor`,
   `RelayRules`, `Firmware`) plus `MainWindowViewModel` for the port selector, navigation,
   and the 100 ms monitor poll.

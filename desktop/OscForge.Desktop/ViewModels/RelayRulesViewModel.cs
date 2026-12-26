@@ -172,12 +172,11 @@ public sealed partial class RelayRulesViewModel : ObservableObject
             File.WriteAllText(temporary, json);
             File.Move(temporary, RulesPath, overwrite: true);
             SavedRules = RelayRuleSet.Create(rules);
-            if (device.Relay is { } active)
-                active.Rules = SavedRules;
+            device.ApplyRelayRules(SavedRules);
             IsDirty = false;
-            device.Status = device.Relay is null
+            device.Status = device.Relay is null && device.WifiRelay is null
                 ? $"Saved {SavedRules.Count} relay rule(s)."
-                : $"Saved {SavedRules.Count} relay rule(s). PC relay is using them now.";
+                : $"Saved {SavedRules.Count} relay rule(s). Running relays are using them now.";
         }
         catch (Exception ex) when (InputRules.IsOperationError(ex))
         {

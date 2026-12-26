@@ -6,8 +6,8 @@ using OperationMode = Oscforge.SyncResponse.Types.OperationMode;
 namespace Oscforge.Desktop.Services;
 
 /// <summary>
-/// Shared USB connection state for every page: the session, board capabilities, operation mode,
-/// busy flag, status line, and the active PC relay sender.
+/// Shared state for every page: the USB session, board capabilities, operation mode, busy flag,
+/// status line, the active USB PC relay sender, and the Wi-Fi relay receiver (independent of USB).
 /// </summary>
 public sealed partial class DeviceContext : ObservableObject
 {
@@ -17,6 +17,7 @@ public sealed partial class DeviceContext : ObservableObject
     private bool closing;
     private bool readyToClose;
     private OscQueryRelayTarget? relayTarget;
+    private OscQueryRelayTarget? wifiRelayTarget;
 
     public DeviceContext()
     {
@@ -51,6 +52,10 @@ public sealed partial class DeviceContext : ObservableObject
 
     [ObservableProperty]
     public partial OscUdpRelay? Relay { get; set; }
+
+    /// <summary>Relays OSC received over Wi-Fi; runs with or without a USB session.</summary>
+    [ObservableProperty]
+    public partial OscUdpReceiver? WifiRelay { get; private set; }
 
     public bool IsConnected => Session is not null;
     public bool CanUseTools => !IsBusy && Session is not null;
@@ -139,6 +144,34 @@ public sealed partial class DeviceContext : ObservableObject
     {
         relayTarget = target;
         Relay = relay;
+    }
+
+    /// <summary>Publishes a running Wi-Fi relay and, for OSCQuery, the tracker that keeps its target.</summary>
+    public void BeginWifiRelay(OscUdpReceiver receiver, OscQueryRelayTarget? target)
+    {
+        wifiRelayTarget = target;
+        WifiRelay = receiver;
+    }
+
+    public void StopWifiRelay()
+    {
+        wifiRelayTarget?.Dispose();
+        wifiRelayTarget = null;
+        if (WifiRelay is { } receiver)
+        {
+            receiver.Dispose();
+            receiver.Relay.Dispose();
+        }
+        WifiRelay = null;
+    }
+
+    /// <summary>Applies saved relay rules to every running relay.</summary>
+    public void ApplyRelayRules(RelayRuleSet rules)
+    {
+        if (Relay is { } relay)
+            relay.Rules = rules;
+        if (WifiRelay is { } receiver)
+            receiver.Relay.Rules = rules;
     }
 
     /// <summary>Called after the window cancelled a close because the device is still connected or busy.</summary>

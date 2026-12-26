@@ -49,10 +49,36 @@ see [development](development.md).
   argument order. Vector3 values become `,fff`. Incoming OSC (for example
   digital outputs) is still received by the ESP32 on `localPort`.
 
+### Wi-Fi relay
+
+The desktop app can also relay OSC that reaches the PC over the network, with
+no USB connection (for example when the device must stay electrically
+isolated from the PC). The ESP32 uses `direct_udp` with `osc_target_host` set
+to the PC's LAN address and `osc_target_port` set to the desktop listen port
+(default `9100`).
+
+- The desktop listens on the selected UDP port on every IPv4 interface. Each
+  datagram must be one OSC message with `i`, `f`, `s`, `T`, or `F` arguments;
+  bundles, other argument types, messages without arguments, and malformed
+  packets are counted as unsupported and not sent.
+- Each message goes through the saved relay rules and is sent to the relay
+  target (shared with the USB relay), like a USB value. Received values also
+  appear on the Monitor page.
+- The relay does not start when the target is this PC's listen port. If an
+  OSCQuery target later resolves to the listener, packets the relay sent to
+  itself are discarded and counted, so values never loop.
+- There is no keepalive or fallback: if the app stops, values sent to the PC
+  are lost until it relays again. The ESP32 keeps its own settings and mode;
+  the USB and Wi-Fi relays can run at the same time.
+- Incoming OSC (for example digital outputs) is still sent directly to the
+  ESP32's `localPort`.
+
 ### PC relay target
 
-The desktop relay sends to either a manually entered host and port (default
-`127.0.0.1:9000`) or an OSCQuery service selected from a search:
+The desktop relays (USB and Wi-Fi) send to either a manually entered host and
+port (default `127.0.0.1:9000`) or an OSCQuery service selected from a search.
+The target type, manual host and port, last OSCQuery service name, and Wi-Fi
+listen port are remembered after a relay starts:
 
 - A search browses `_oscjson._tcp` over mDNS (IPv4) for about 3 seconds, then
   reads each instance's `HOST_INFO` over HTTP with the firmware's rules: a
@@ -67,8 +93,8 @@ The desktop relay sends to either a manually entered host and port (default
 - Nothing is selected automatically. The PC stores only the last service name
   used for a relay; after a search, it is preselected only if exactly one
   service has that exact (case-sensitive) name. Addresses are never stored.
-- Starting the relay searches again and switches the ESP32 to PC relay only if
-  exactly one service still has the selected name; otherwise the ESP32 mode is
+- Starting a relay searches again and starts only if exactly one service still
+  has the selected name; otherwise the USB relay leaves the ESP32 mode
   unchanged.
 - While relaying, the name is searched for every 30 seconds. A changed UDP
   endpoint for the same name is used from then on. If the name is missing or
