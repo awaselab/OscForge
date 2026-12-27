@@ -1,5 +1,8 @@
 # User guide
 
+Using VRChat on Windows? Start with the
+[Japanese one-button quickstart](vrchat-quickstart-ja.md).
+
 All commands are run from the repository root.
 Install the tools with `uv sync --dev` before using the serial client. See the
 [specification](specification.md) for GPIO binding fields and transport modes.
@@ -96,10 +99,11 @@ determine its protocol version; check the port and firmware, or use the
 Firmware page without connecting.
 
 1. For an update, read both Network and GPIO settings, then use
-   **Profile** → **Export profile** from **GPIO**. Include the Wi-Fi password
-   only if you can store the file securely. Normal flashing keeps the Wi-Fi and GPIO settings of a
-   compatible OscForge installation; it cannot recover settings from a corrupt
-   or differently laid-out filesystem.
+   **Profile** → **Export profile** from **GPIO**. Profiles never contain
+   Wi-Fi credentials; have them available to re-enter if needed. Normal
+   flashing keeps the Wi-Fi and GPIO settings of a compatible OscForge
+   installation; it cannot recover settings from a corrupt or differently
+   laid-out filesystem.
 2. Close other serial tools and select the board's port in the top bar. You
    do not need to click **Connect**. If an OscForge session is open, the app
    closes it before writing. Open **Firmware** and confirm the board and

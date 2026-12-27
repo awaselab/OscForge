@@ -35,10 +35,13 @@ jobs:
           build=.pio/build/seeed_xiao_esp32c3
           (cd "$build/firmware-package" && sha256sum --check SHA256SUMS)
           cp "$build/firmware-package.zip" "$RUNNER_TEMP/OscForge-Firmware-seeed_xiao_esp32c3.zip"
+          cp "$build/firmware-arduino-source.zip" "$RUNNER_TEMP/OscForge-Firmware-Arduino-Source.zip"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: OscForge-Firmware-seeed_xiao_esp32c3
-          path: ${{ runner.temp }}/OscForge-Firmware-seeed_xiao_esp32c3.zip
+          path: |
+            ${{ runner.temp }}/OscForge-Firmware-seeed_xiao_esp32c3.zip
+            ${{ runner.temp }}/OscForge-Firmware-Arduino-Source.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -105,6 +108,11 @@ jobs:
           for file in SHA256SUMS bootloader.bin partitions.bin boot_app0.bin firmware.bin; do
             test -s "$PUBLISH_DIR/Firmware/$file" || { echo "Missing bundled firmware: $file" >&2; exit 1; }
           done
+
+      - name: Include third-party licenses
+        shell: pwsh
+        run: |
+          ./extra_scripts/package_desktop_licenses.ps1 -PublishDir $env:PUBLISH_DIR -RuntimeIdentifier $env:RID
 
       - name: Separate debug symbols from the distribution
         shell: pwsh
@@ -219,5 +227,6 @@ jobs:
             dist/OscForge-Desktop-win-x64.zip \
             dist/OscForge-Desktop-osx-arm64.zip \
             dist/OscForge-Firmware-seeed_xiao_esp32c3.zip \
+            dist/OscForge-Firmware-Arduino-Source.zip \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease="$prerelease" \
             --title "OscForge Desktop $version" --generate-notes

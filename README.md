@@ -1,5 +1,10 @@
 # OscForge
 
+ボタンやセンサーを、コードを書かずにVRChatにつなぐアプリケーションです。
+VRChatとSeeed XIAO ESP32C3があれば、まずはボタン1つで試せます。
+
+→ [日本語ガイド：ボタン1つでVRChatを操作する](docs/vrchat-quickstart-ja.md)
+
 OscForge turns an ESP32 into an OSC device with Wi-Fi, OSCQuery, and USB
 configuration. Use the generic firmware without writing code, or integrate the
 library into an Arduino sketch.
@@ -35,3 +40,8 @@ nodes with GUI-configured GPIO bindings.
   transport configuration, and VRChat compatibility.
 - [Development](docs/development.md): builds, tests, diagnostics, and releases.
 - [Agent guide](AGENTS.md): repository layout and development entry points.
+
+## License
+
+OscForge is licensed under the [MIT License](LICENSE). See
+[third-party notices](THIRD-PARTY-NOTICES.md) for bundled dependencies.

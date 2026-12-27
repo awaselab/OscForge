@@ -188,8 +188,9 @@ generators and compiled bindings, so it stays Native AOT compatible:
 
 Run **OscForge Desktop packages** manually from the Actions tab to test the
 packaging workflow. It builds and checks the XIAO ESP32C3 firmware, runs the USB
-tests, and uploads the firmware ZIP and the Windows x64 and Apple Silicon Native
-AOT ZIPs as workflow artifacts without creating a release. Debug symbols are uploaded
+tests, and uploads the firmware, corresponding Arduino source, Windows x64,
+and Apple Silicon Native AOT ZIPs as workflow artifacts without creating a
+release. Debug symbols are uploaded
 as separate `OscForge-Symbols-*` artifacts and are not included in the release ZIPs.
 The firmware job caches uv downloads, PlatformIO platforms/toolchains, and project
 libraries, keyed by the Python and PlatformIO manifests. It does not cache compiled
@@ -204,8 +205,10 @@ git push origin desktop-v0.1.0
 
 Use `desktop-vX.Y.Z` for a desktop release or append a prerelease suffix such
 as `-rc.1`. After the firmware and both desktop packages pass their build jobs,
-the workflow attaches the ZIPs to a draft GitHub Release. Check the packages and bundled dependency
-license requirements before publishing the draft. For macOS distribution, sign
+the workflow attaches the ZIPs to a draft GitHub Release. Keep the
+`OscForge-Firmware-Arduino-Source.zip` asset and the release's **Source code**
+downloads available alongside any ZIP containing the firmware, including
+the desktop packages. For macOS distribution, sign
 with Developer ID and [notarize the app](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 before publishing its ZIP.
 
@@ -235,13 +238,15 @@ dotnet test desktop/OscForge.Usb.Tests/OscForge.Usb.Tests.csproj -p:JsonSerializ
 dotnet run --project desktop/OscForge.Desktop
 ```
 
-The generic board environment pins the PlatformIO platform to the verified
-partition layout. The packaging target validates the upload offsets and layout and
-outputs `firmware-package/` and `firmware-package.zip` under
-`.pio/build/seeed_xiao_esp32c3/`. The desktop build picks up this directory
-automatically. CI attaches the ZIP as `OscForge-Firmware-seeed_xiao_esp32c3.zip`
-and bundles the same files in each desktop package. There is no separate
-firmware download or local image selection in the app.
+The generic board environment pins the PlatformIO platform, Arduino
+framework, and Nanopb versions. The packaging target validates the upload
+offsets and layout and downloads corresponding upstream license texts. It
+outputs `firmware-package/`, `firmware-package.zip`, and
+`firmware-arduino-source.zip` under `.pio/build/seeed_xiao_esp32c3/`.
+The desktop build picks up the firmware images and checksums automatically.
+CI attaches the firmware ZIP as `OscForge-Firmware-seeed_xiao_esp32c3.zip`
+and bundles the same images, checksums, and notices in each desktop package.
+There is no separate firmware download or local image selection in the app.
 
 The package keeps the bootloader, partition table, `boot_app0.bin`, and
 application as separate images instead of one merged binary. A merged image
@@ -291,12 +296,11 @@ and Apple Silicon macOS using the packaged apps:
 
 ## Dependency and license note
 
-This repository keeps embedded runtime dependencies minimal:
-
-- [Nanopb](https://github.com/nanopb/nanopb) for embedded Protobuf support
-- [PlatformIO](https://platformio.org/) for firmware builds
-- Python-side helper tools are only used through the uv development environment
-- [MeaMod.DNS](https://github.com/meamod/MeaMod.DNS) (MIT) for mDNS discovery in
-  the desktop PC relay; `HOST_INFO` is read with the .NET HTTP and JSON APIs
-
-Before distribution, verify the license terms of every bundled or transitive dependency again, especially if new transport or HTTP-related libraries are introduced.
+OscForge's own code uses the [MIT License](../LICENSE). See
+[third-party notices](../THIRD-PARTY-NOTICES.md) for license terms of the
+bundled code and [firmware rebuild instructions](firmware-rebuild.md) for
+relinking with a modified Arduino library. `package_firmware.py` includes the
+embedded notices and Arduino source; `package_desktop_licenses.ps1` adds the
+firmware notices and the desktop notices from restored NuGet packages or their
+exact source revisions. When updating firmware or desktop dependencies, review
+both scripts and the notices for any changes to the redistributed components.
